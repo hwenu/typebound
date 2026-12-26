@@ -361,3 +361,60 @@ The readonly `{ records, dropped }` returned by `memoryObserver`. Mark a sampled
 ## Attempt
 
 Type-only name used in inferred declarations for a [bound operation](../README.md#4-assemble-the-app-and-try-both-outcomes). Let the runner manage it. Applications consume [Observation](#observation).
+
+## coverage
+
+`coverage(manifest, snapshot)` from `typebound/testing` returns `hit`, `total`, `operations`, `jobs`, `evidence`, `issues` and `revision`. Each row gives the invocation and failure counts and sorted names of the distinct behaviours hit or missing. [Run the example](../README.md#inspect-a-retry).
+
+The denominator includes structurally possible answers, declared refusal codes, countable refusals, available replay paths, both guard branches, actions' effects, reactions, their effects and the delivery outcomes sent, waiting and gaveUp. The history flag and access gate determine whether an answer applies. A declared outcome can still be unreachable in a particular application. Explain it in the test plan. Failed invocations count as failures. A replay does not exercise the original effects. Job attempts and action attempts are separate rows.
+
+`evidence: "complete"` means the supplied snapshot passed consistency checks. The hit count may still be below the total. Dropped, sampled, truncated, unknown or discontinuous records mark evidence incomplete. A different revision raises a schema error. Use a single recorder per comparison. Sequences cannot reveal missing records before the first item or after the last. Verify actual state, authorization changes, rollback and other multi-call stories independently.
+
+## compare
+
+`compare(previous, candidate)` from `typebound/testing` checks two version 1 [manifests](#manifest) in the given direction. It validates structure and revision, rejecting malformed data with a schema error. Run it in both directions before rolling back a deployment. The comparison is a prototype for structural review. It cannot detect behaviour changes hidden in callbacks or guarantee a safe database upgrade.
+
+Save this [inspection example](../README.md#inspect-a-retry) as `catalogue.ts`. Run `node catalogue.ts` to list the access requirement and follow a business event into a second module. Then compare two declarations of the same pending job.
+
+```ts
+import { event, fields, job, permission, typebound } from "typebound"
+import { compare } from "typebound/testing"
+
+const { action, compose, when } = typebound<{}>()
+const allowed = permission("shelf.reserve")
+const held = event("shelf.held", fields({}))
+const oldMail = job("email", fields({ to: "string" }))
+const newMail = job("email", fields({ recipient: "string" }))
+const reserve = action({
+  name: "books.reserve", needs: allowed, input: fields({}),
+  reads: () => null, refuse: [], effects: [held],
+  change: () => [held.emit({})], receipt: fields({}),
+})
+function describe(updated: boolean) {
+  const notify = updated
+    ? when(held, { effects: [newMail], change: () => [newMail.enqueue({ recipient: "reader" })] })
+    : when(held, { effects: [oldMail], change: () => [oldMail.enqueue({ to: "reader" })] })
+  return compose({
+    permissions: [allowed],
+    modules: [{ name: "books", actions: [reserve] }, { name: "letters", reactions: [notify] }],
+    ports: { who: () => null, now: () => 1, may: () => ({ kind: "no", ask: [] }), enqueue: () => {} },
+  }).describe({ format: "manifest" })
+}
+const previous = describe(false)
+for (const op of previous.operations) console.log(op.name, "needs", op.needs)
+for (const rule of previous.reactions) console.log(rule.event, "->", rule.module, "->", rule.effects.join(", "))
+for (const issue of compare(previous, describe(true))) console.log(issue.severity, issue.path)
+```
+
+```text
+books.reserve needs shelf.reserve
+shelf.held -> letters -> email
+breaking job.email.payload.recipient
+breaking job.email.payload.to
+```
+
+A previously queued message still contains `to`. Keep an old reader, drain that version or introduce a separate job name before deploying the new reader.
+
+## Finding
+
+Each entry in a [comparison](#compare) has `path`, `severity`, `before` and `after`. Missing values appear as null. `breaking` flags incompatible schemas, lost operations, handlers and refusals. `review` flags permission, ordering or effect changes. `additive` describes an independent addition or wider optional field. `unknown` indicates opaque schemas, computed results or missing binding information. See [upgrade notes](../README.md#upgrading-from-02).

@@ -102,3 +102,19 @@ The output shows the same reservation twice, one rejection for changed terms and
 ```
 
 This demo uses public catalogue IDs, one caller and sequential calls. The stringified tuple makes the full intent visible. For a real service use the transaction and fingerprint requirements in [Add history](#add-history).
+
+## Observe without changing an answer
+
+Start with the [runnable retry](../README.md#inspect-a-retry). In a host, replace the memory recorder with a function receiving a single [observation](reference.md#observation). Register it on the application and on the [worker](durable.md#try-it-locally). With no observer, the runtime skips record construction, timing and correlation.
+
+1. **Choose the boundary.** Capture in a bounded, local buffer. Drain that buffer outside the transaction. Keep it independent of business tables and return values. Prefer synchronous, constant-time insertion. Typebound isolates a throwing sink, consumes rejected promises and limits pending asynchronous callbacks to 16 per sink. A stuck synchronous callback still occupies the JavaScript thread. Monitor [drops and failures](reference.md#observerstats).
+2. **Join attempts safely.** A trusted host can pass `correlate(context)` beside `observe`. Supply opaque trace, intent and execution handles. Only lowercase hexadecimal strings of length 32 are accepted. Generate fresh, non-identifying labels. Never forward tokens, addresses, raw request IDs, amounts or agent prompts. A handle carries no authority. Each sink assigns a local sequence at entry, so completions may arrive out of order.
+3. **Respect host time.** A monotonic `timer` can measure elapsed milliseconds. Omit it in deterministic code. Business time still comes from `ports.now`. An absent timer leaves duration out of the observation.
+4. **Read the stage and outcome together.** `already` means a saved success was replayed. A counted refusal replays as `refused` with `source: "replay"`. A skipped policy means the permission port was never consulted. On views, `missing` means the read returned null. The runtime privately distinguishes a denied or signed-out read. The public view still returns null in all three cases.
+5. **Check durability separately.** The runtime reports execution. An outer transaction can roll back, retry or lose the response. Count actual committed work from authoritative data. A crash can lose telemetry. The observer has no recovery responsibilities.
+
+## Offer one tool to an agent
+
+The [library desk](../README.md#give-an-agent-one-tool) passes only a function for one selected operation. Keep the complete inventory on the server. A private catalogue can include maintenance actions and details the caller should never see.
+
+Resolve the agent's own identity, tenant and current access in the host. Validate tool arguments with the action's input parser, assign the request ID outside the model and use the same action as the application. Check authorization at the operation and again before disclosing a live result. If an action needs human approval, store the proposed terms and require a separate authorized decision on those exact terms. Never authorize a write from a previous diagnostic record.

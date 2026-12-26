@@ -9,9 +9,10 @@ Save this as `durable.ts` and run `node durable.ts` with the [package installed]
 ```ts
 import { fields, job, save, typebound } from "typebound"
 import { carrier, carriersFor } from "typebound/durable"
-import { memory, type MemoryTx } from "typebound/testing"
+import { memory, memoryObserver, type MemoryTx } from "typebound/testing"
 
 type Desk = { loans: number }
+const tape = memoryObserver()
 const desk = memory<Desk>({ loans: 0 })
 const { action, compose, write } = typebound<MemoryTx<Desk>>()
 const reminder = job("loans.reminder", fields({ title: "string" }))
@@ -27,6 +28,7 @@ const borrow = action({
   receipt: fields({ number: "number" }),
 })
 const app = compose({
+  observe: tape.observe,
   modules: [{ name: "loans", actions: [borrow] }],
   ports: { who: () => "reader", now: () => 100, ...desk.ports },
 })
@@ -48,9 +50,17 @@ const { data, jobs } = desk.snapshot()
 console.log(data.loans, jobs.length)
 const [pending] = jobs
 if (!pending) throw Error("Missing reminder")
-await desk.carry(pending.id, 100, handlers)
-await desk.carry(pending.id, 1100, handlers)
+await desk.carry(pending.id, 100, handlers, tape)
+await desk.carry(pending.id, 1100, handlers, tape)
 console.log(sent.size, desk.snapshot().jobs[0]?.state)
+const [first] = tape.snapshot().records
+if (first?.kind !== "action") throw Error("Missing action")
+const alias = first.links[0]?.job
+for (const row of tape.snapshot().records) {
+  if (row.kind !== "delivery") continue
+  if (!alias || row.job !== alias) throw Error("Broken job link")
+  console.log(row.name, row.attempt, row.outcome, row.waitMs)
+}
 ```
 
 ```text
@@ -58,9 +68,15 @@ already
 otherTerms
 1 1
 1 sent
+loans.reminder 1 waiting 1000
+loans.reminder 2 sent null
 ```
 
 The first attempt simulates a lost acknowledgement after the provider accepted the reminder. The second uses the same job ID. The provider deduplicates it. A worker can run more than once. Keep provider deduplication keys for the entire retry horizon including any in-flight attempts and manual redelivery.
+
+The worker accepts the same [diagnostics](reference.md#diagnostics) as the application. Supply your recorder in process, or a sink in each worker process. The adapter derives the same diagnostic alias from its generated ID when scheduling and delivering. A real provider still receives the original ID. Old jobs need no changes. A custom queue that supplies no alias leaves the link null.
+
+A `wake` record means the timer fired without a carrier attempt. A `delivery` record separates carrier acceptance, the report that updates the stored job, and any retry schedule. If a report fails after the provider accepts, the provider may see a retry with the same key.
 
 ## What commits together
 

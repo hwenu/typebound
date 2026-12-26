@@ -102,7 +102,7 @@ app.use(durable, { name: "ledger" })
 export default app
 ```
 
-Run Convex codegen. The [working print desk](https://github.com/hwenu/typebound/tree/v0.2.0/test/proof) contains a complete application. It uses a controlled clock and separate commands for failure injection. For an application with one clock and one set of operations, wire the following pieces together.
+Run Convex codegen. The [working print desk](https://github.com/hwenu/typebound/tree/v0.3.0/test/proof) contains a complete application. It uses a controlled clock and separate commands for failure injection. For an application with one clock and one set of operations, wire the following pieces together.
 
 1. In your host, call `reported(components.ledger)` once and include its `set` alongside your modules. Put `history(components.ledger)` and `errands(components.ledger, internal.worker.deliver)` in the `history` and `enqueue` ports. Pass the same host clock to operations and workers.
 2. Build the registry with `carriersFor(app.modules, handlers)` as in the [memory tutorial](durable.md#try-it-locally). Supply that registry, the component, clock, `report: internal.worker.report` and `again: internal.worker.deliver` as a [Carrying](reference.md#carrying) value. Annotate the references with `Carrying["again"]` and `Carrying["report"]` to break inference cycles with codegen.
@@ -110,3 +110,9 @@ Run Convex codegen. The [working print desk](https://github.com/hwenu/typebound/
 4. Give clients only the public operations. Use the provider's idempotency facility with the stable delivery ID. Monitor failed workers and expired jobs. Review [recovery](durable.md#recovery) before changing a job schema.
 
 The component writes receipts and queued work in the same mutation as business writes. The stored names `company` and `gave` represent a scope and a receipt. The adapter translates them. Keep these fields, the component name, operation names and pending jobs compatible during upgrades. When using custom timing, the row stores its policy. Rollbacks must support that optional field.
+
+## Trace a worker and test a restart
+
+Attach one [observer](host.md#observe-without-changing-an-answer) to `operations.compose` and the worker's `Carrying` configuration. Build the carriers from `app.modules` so their records identify the same manifest revision. An internal report is another system invocation. Correlate the enqueue and worker using their job alias. A scheduled wake-up may find an already claimed job.
+
+In a clone, run `npm ci`, `npm test` and `npm run test:proof`. The proof installs a fresh archive in a disposable project, extracts the guide's definitions, mounts the component, runs code generation and calls the generated functions. It stops the local backend with unfinished work, restarts it and sweeps the remaining jobs. It requires no personal deployment. Use the deployment's authoritative data to check the result even if a worker died before it could emit a record.

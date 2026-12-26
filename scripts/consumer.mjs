@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, copyFileSync, writeFileSync, existsSync } from "no
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { strict as assert } from "node:assert"
+import { tutorials } from "./examples.mjs"
 import { checkAgent } from "./agent.mjs"
 
 const dir = mkdtempSync(join(tmpdir(), "typebound-example-"))
@@ -16,8 +17,8 @@ try {
   const run = (command, args) => execFileSync(command, args, { cwd: dir, stdio: "inherit" })
   run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "./" + packed.filename])
   assert(!existsSync(join(dir, "node_modules/convex")))
-  const demos = ["hello.ts", "checkout.ts", "lifecycle.ts", "retry.ts", "durable.ts", "agent.ts"]
-  for (const file of demos) copyFileSync(join("test/tutorial", file), join(dir, file))
+  const examples = tutorials(join(dir, "node_modules/typebound"))
+  for (const [file, source] of examples) writeFileSync(join(dir, file), source)
   run(process.execPath, [
     resolve("node_modules/typescript/bin/tsc"),
     "--strict",
@@ -26,7 +27,7 @@ try {
     "ES2022",
     "--module",
     "NodeNext",
-    ...demos,
+    ...examples.map(([file]) => file),
   ])
   // A downstream library must be able to re-export inferred actions and jobs in its .d.ts.
   for (const file of ["types.ts", "reexport.ts"]) copyFileSync(join("test", file), join(dir, file))
@@ -43,9 +44,10 @@ try {
     "reexport.ts",
   ])
   run(process.execPath, ["reexport.ts"])
-  for (const file of demos) {
+  for (const [file, , answer] of examples) {
+    const output = execFileSync(process.execPath, [file], { cwd: dir, encoding: "utf8" }).trim()
+    assert.equal(output, answer, file + " output from the packed library")
     if (file === "agent.ts") await checkAgent(join(dir, file))
-    else run(process.execPath, [file])
   }
   console.log(packed.filename, packed.size, "bytes. Verified in an empty project without Convex.")
 } finally {

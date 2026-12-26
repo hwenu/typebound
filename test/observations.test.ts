@@ -100,6 +100,7 @@ test("success, identical retry and changed terms are three attempts at one decis
   assert.equal(host.calls, 2)
   const { records, dropped } = tape.snapshot()
   assert.equal(dropped, 0)
+  assert.equal(records.length, 3, "missing completion")
   assert.deepEqual(
     records.map((r) => r.kind === "action" && [r.sequence, r.outcome, r.policy, r.history, r.steps.length]),
     [
@@ -107,6 +108,7 @@ test("success, identical retry and changed terms are three attempts at one decis
       [2, "already", "skipped", "replay", 0],
       [3, "otherTerms", "skipped", "conflict", 0],
     ],
+    "replay credited twice",
   )
   for (const r of records) {
     assert.equal(r.revision, app.describe({ format: "manifest" }).revision)
@@ -135,7 +137,7 @@ test("success, identical retry and changed terms are three attempts at one decis
     ],
   )
   assert.equal(first.links.length, 1)
-  assert(!JSON.stringify(records).includes("SECRET"))
+  assert(!JSON.stringify(records).includes("SECRET"), "private marker escaped")
 })
 
 test("view diagnostics distinguish three nulls without extra lookups or leaking per-row hints", async () => {
@@ -160,7 +162,7 @@ test("view diagnostics distinguish three nulls without extra lookups or leaking 
       ["book.show", "signedOut", "missing", "skipped"],
     ],
   )
-  assert(!JSON.stringify(records).includes("SECRET"))
+  assert(!JSON.stringify(records).includes("SECRET"), "private marker escaped")
 })
 
 test("refusals, vetoes, replay, system identity, and thrown validation errors stay distinct", async () => {
@@ -193,6 +195,7 @@ test("refusals, vetoes, replay, system identity, and thrown validation errors st
       "done",
       "threw",
     ],
+    "mislabelled veto",
   )
   const veto = records[1]
   assert(veto?.kind === "action")
@@ -209,7 +212,7 @@ test("refusals, vetoes, replay, system identity, and thrown validation errors st
   assert(sys?.kind === "system" && sys.identity === "system" && sys.policy === "skipped")
   const thrown = records[8]
   assert(thrown?.outcome === "threw" && thrown.error === "request" && thrown.stage === "request")
-  assert(!JSON.stringify(records).includes("SECRET"))
+  assert(!JSON.stringify(records).includes("SECRET"), "private marker escaped")
 })
 
 test("a delivery joins the real queued job across attempts without exposing the provider key", async () => {
@@ -252,7 +255,8 @@ test("a delivery joins the real queued job across attempts without exposing the 
       ["mail", link, 1, "retry", "done", 1000],
       ["mail", link, 2, "done", "done", null],
     ],
+    "disconnected job link",
   )
   assert(records.every((r) => r.revision === action.revision))
-  assert(!JSON.stringify(records).includes("SECRET"))
+  assert(!JSON.stringify(records).includes("SECRET"), "private marker escaped")
 })

@@ -1,6 +1,6 @@
 import { v } from "convex/values"
 import { TypeboundError } from "typebound"
-import { components, internal } from "./_generated/api"
+import { api, components, internal } from "./_generated/api"
 import {
   internalAction,
   internalMutation,
@@ -161,6 +161,11 @@ const live = { ...first, request: "live", book: "The Hobbit" }
 export const check = internalAction({
   args: {},
   handler: async (ctx): Promise<string> => {
+    const refusal = await ctx.runMutation(api.desk.check, { input: { label: "  " } })
+    equal(refusal.kind === "refused" && refusal.because, "empty", "guide mutation")
+    equal(await ctx.runQuery(api.desk.size, { input: { label: "Rivers" } }), 6, "guide query")
+    const label = await ctx.runMutation(internal.tutorial.create, { input: { label: "  Fiction  " } })
+    equal(label.kind === "done" && label.id, "Fiction", "guide component mutation")
     await exercise({
       submit: (value) => ctx.runMutation(internal.proof.submit, value),
       inspect: () => ctx.runQuery(internal.proof.inspect, {}),

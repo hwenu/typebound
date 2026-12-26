@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { adapterExamples } from "../../scripts/examples.mjs"
 import pkg from "../../package.json" with { type: "json" }
 
 const root = resolve(import.meta.dirname, "../..")
@@ -26,7 +27,33 @@ try {
   }
   writeFileSync(join(dir, "package.json"), JSON.stringify(manifest))
   execFileSync("npm", ["install", "--prefer-offline", "--no-audit", "--no-fund", "--ignore-scripts"], options)
+  for (const [file, source] of adapterExamples(join(dir, "node_modules/typebound")))
+    writeFileSync(join(dir, "convex", file), source)
   execFileSync(process.execPath, ["memory.ts"], options)
+
+  const consumer = ["types.ts", "reexport.ts", "convex.test.ts", "durable.test.ts"]
+  for (const file of consumer) cpSync(join(root, "test", file), join(dir, file))
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/typescript/bin/tsc",
+      "--ignoreConfig",
+      "--strict",
+      "--target",
+      "ES2022",
+      "--module",
+      "NodeNext",
+      "--types",
+      "node",
+      "--declaration",
+      "--emitDeclarationOnly",
+      "--outDir",
+      "api",
+      ...consumer,
+    ],
+    options,
+  )
+  console.log("Verified installed declarations with the Convex peer.")
 
   // A clean HOME and environment keep this proof independent of any signed-in Convex project.
   const env = {

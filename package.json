@@ -1,6 +1,6 @@
 {
   "name": "typebound",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Declare typed operations, permissions, refusals and events in TypeScript.",
   "type": "module",
   "sideEffects": false,
@@ -47,7 +47,7 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "prepack": "npm run build",
-    "check": "node scripts/check.mjs",
+    "check": "node scripts/check.mjs && node scripts/negative.mjs",
     "test": "npm run build && npm run check && node --test test/*.test.ts test/*.test.mjs && node scripts/mutations.mjs && node scripts/consumer.mjs",
     "test:proof": "node test/proof/run.mjs"
   },

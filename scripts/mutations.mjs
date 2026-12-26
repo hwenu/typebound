@@ -6,6 +6,17 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 
 const cases = [
+  ["attempt", "answer(answer) {", "answer(answer) { return;", "observations.test.ts", "missing completion"],
+  [
+    "attempt",
+    'outcome: "already", history: "replay"',
+    'outcome: "done", history: "stored"',
+    "observations.test.ts",
+    "replay credited twice",
+  ],
+  ["attempt", "this.blockedBy = step.kind", 'this.blockedBy = "rule"', "observations.test.ts", "mislabelled veto"],
+  ["observe", "handle(trace) &&", "true &&", "observations.test.ts", "private marker escaped"],
+  ["durable/observe", "job = jobLink(store, id);", "job = null;", "observations.test.ts", "disconnected job link"],
   ["runtime", "if (prior) {", "if (false) {", "runtime.test.mjs", "receipt written twice"],
   ["runtime", "prior.terms !== terms", "false", "memory", "changed refusal"],
   ["runtime", "scope: prior.scope", "scope: base.scope", "memory", "recorded scope"],
@@ -23,7 +34,14 @@ const cases = [
 ]
 const dir = mkdtempSync(join(tmpdir(), "typebound-mutations-"))
 try {
-  for (const file of ["package.json", "dist", "test/proof/app", "test/durable.test.ts", "test/runtime.test.mjs"])
+  for (const file of [
+    "package.json",
+    "dist",
+    "test/proof/app",
+    "test/durable.test.ts",
+    "test/runtime.test.mjs",
+    "test/observations.test.ts",
+  ])
     cpSync(file, join(dir, file), { recursive: true })
   for (const [file, from, to, target, expected] of cases) {
     const path = join(dir, "dist", file + ".js")

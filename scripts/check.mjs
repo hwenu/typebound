@@ -30,7 +30,7 @@ for (const file of files) {
     const [page, anchor] = link[1].split("#")
     links.set((page ? posix.join(posix.dirname(file), page) : file) + (anchor ? "#" + anchor : ""), file)
   }
-  if (file !== "README.md") {
+  if (file === "docs/convex.md") {
     let n = 0
     for (const [, lang, block] of text.matchAll(/^```(\w+)\n([\s\S]*?)^```/gm)) {
       if (["text", "sh"].includes(lang) || ["docs/host.md", "docs/durable.md"].includes(file)) continue

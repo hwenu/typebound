@@ -153,3 +153,5 @@ export function memory<S>(initial: S, options?: RetryPolicy) {
 }
 
 export { memoryObserver, type Snapshot } from "./capture.js"
+export { compare, type Finding } from "./compare.js"
+export { coverage } from "./coverage.js"

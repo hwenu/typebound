@@ -4,14 +4,14 @@ Declare a business operation once. TypeScript checks the inputs, permissions, ef
 
 Imagine two desks in a library. Loans knows whether a book is available. Reservations knows who has a hold on it. A checkout must satisfy both desks before anyone changes the catalogue. You can add Reservations without editing Loans.
 
-[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Durable](docs/durable.md) · [Agent tool](#give-an-agent-one-tool) · [Convex](#use-convex) · [Reference](docs/reference.md)
+[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Durable](docs/durable.md) · [Agent tool](#give-an-agent-one-tool) · [Inspect a retry](#inspect-a-retry) · [Convex](#use-convex) · [Reference](docs/reference.md)
 
 ## Quick start
 
-Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.2.0) and install the file in your project.
+Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.3.0) and install the file in your project.
 
 ```sh
-npm install ./typebound-0.2.0.tgz
+npm install ./typebound-0.3.0.tgz
 ```
 
 You can also make the same archive from a clone with `npm ci && npm pack`.
@@ -306,11 +306,73 @@ The host exposes just `requestBook`. Keep the [operation inventory](docs/referen
 
 In a clone, `npm test` runs this example from the packed library for 100 shifts. It checks the stored decisions, retries both outcomes, rejects extra arguments and tests deactivation.
 
+## Inspect a retry
+
+A reader asks for a book. The reservation succeeds, but the reply gets lost. Can you prove the retry left the shelf alone? Save this as `inspect.ts` and run `node inspect.ts`.
+
+```ts
+import { fields, typebound } from "typebound"
+import { coverage, memory, memoryObserver, type MemoryTx } from "typebound/testing"
+
+const shelf = memory<string[]>([])
+const tape = memoryObserver({ limit: 20 })
+const { action, write, compose } = typebound<MemoryTx<string[]>>()
+const hold = write("shelf.hold", (tx, title: string) => { tx.data.push(title) })
+const reserve = action({
+  name: "books.reserve",
+  input: fields({ title: "string" }),
+  needs: "anyone",
+  reads: () => null,
+  refuse: [],
+  effects: [hold],
+  change: ({ input }) => [hold(input.title)],
+  receipt: fields({}),
+})
+const app = compose({
+  modules: [{ name: "books", actions: [reserve] }],
+  ports: { who: () => null, now: () => 10, ...shelf.ports },
+  observe: tape.observe,
+})
+
+const send = (title: string) => shelf.transaction(tx =>
+  app.run(reserve, tx, { request: "intent-1", input: { title } }),
+)
+await send("Persuasion")
+await send("Persuasion")
+for (const attempt of tape.snapshot().records) {
+  if (attempt.kind === "action") console.log(attempt.outcome, attempt.history, attempt.steps.length)
+}
+const inventory = app.describe({ format: "manifest" })
+const report = () => coverage(inventory, tape.snapshot())
+console.log("Missing", report().operations[0]?.misses.join(", "))
+await send("Peter Pan")
+console.log(report().hit, "of", report().total)
+console.log("On hold", shelf.snapshot().data.join(", "))
+```
+
+```text
+done stored 1
+already replay 0
+Missing otherTerms
+4 of 4
+On hold Persuasion
+```
+
+The first request executed the declared write. The second reused its receipt. Sending a different book with the original request ID exercised the last missing answer. The shelf itself verifies the result. The report counts observed behaviours, so test the answers and durable state separately.
+
+A **business event** lets another module react inside the transaction. A **receipt** lets the host recognize a retry. A **wide event** is one diagnostic record for an attempt. You opt in once with `observe`. The records exclude inputs, returned values and raw request IDs. A database retry can run the handler more than once, and a transaction can abort after a successful return.
+
+Next, [follow the reminder through two delivery attempts](docs/durable.md#try-it-locally), [generate a catalogue and compare two versions](docs/reference.md#compare), or [wire a production observer](docs/host.md#observe-without-changing-an-answer).
+
 ## Use Convex
 
 Install Convex alongside Typebound. Import the adapter from `typebound/convex`. It produces ordinary Convex query and mutation definitions. The database provides transactions. Your app supplies identity, policy and time. For persistent receipts and background jobs, [mount the Durable component](docs/convex.md#durable-operations).
 
 Follow the [Convex quick start](docs/convex.md) to mount an action in a Convex app. The standalone entry point never imports Convex.
+
+## Upgrading from 0.2
+
+The original `describe()` summary, operation responses, request and job formats remain available. Leave `observe` out to disable capture. Opt into the [version 1 manifest](docs/reference.md#manifest) and the [testing reports](docs/reference.md#coverage) when you need them. The runner now rejects a step whose name disagrees with its declared token. Applications that construct steps with the public builders already supply consistent names.
 
 ## Develop
 
