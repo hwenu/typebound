@@ -102,3 +102,139 @@ The result of [typebound](#typebound) configured with Convex read and write cont
 ## ActionReasons
 
 `ActionReasons<typeof definition>` extracts [declared refusal names](../README.md#handle-errors) from a bound mutation definition.
+
+# Durable
+
+Import the following from `typebound/durable`. Time values are integer milliseconds.
+
+## carrier
+
+`carrier(job, handler)` connects a [job declaration](../README.md#1-describe-what-the-two-desks-share) to a provider. The handler receives the host context and `{ id, payload, attempt }`. Return `done` or `retry`, synchronously or asynchronously. The original schema validates the payload before dispatch.
+
+## Carrier
+
+`Carrier<Context, Name>` is a frozen handler with a declaration key, literal name and validated delivery method. See [delivery](../README.md#make-retries-durable).
+
+## carriersFor
+
+`carriersFor(app.modules, handlers)` checks every action and reaction job during [assembly](../README.md#4-assemble-the-app-and-try-both-outcomes). Each job needs exactly one matching handler. Extra handlers are allowed for old queued versions. Duplicate names and mismatched declarations raise composition errors.
+
+## Carriers
+
+`Carriers<Context>` is a registry. An adapter calls `deliver(ctx, kind, { id, attempt, payload })` with stored data. A missing handler or invalid outcome raises a [typed error](../README.md#handle-errors).
+
+## hashTerms
+
+`hashTerms(scope, operation, input)` returns a promise for a stable request fingerprint. Keys are sorted. Optional record fields with undefined values are omitted. Inputs can contain records, arrays, strings, booleans, finite numbers, bigints, bytes and null. Keep this format stable across [retries](../README.md#retry-a-request). Use a host-specific terms method when your data requires a different representation.
+
+## retryPolicy
+
+`retryPolicy(overrides?)` returns frozen, validated timing for a [delivery](../README.md#make-retries-durable). Only positive safe integers are accepted. The initial delay cannot exceed the maximum.
+
+## RetryPolicy
+
+The [delivery settings](../README.md#make-retries-durable) are `initialMs` (1000), `maxMs` (300000), `leaseMs` (60000) and `lifetimeMs` (86400000).
+
+## MAX_BACKOFF_MS
+
+Default cap on the exponential delay between [delivery attempts](../README.md#make-retries-durable).
+
+## ERRAND_LIFE_MS
+
+Default lifetime for starting new [delivery attempts](../README.md#make-retries-durable). Receipts have an independent lifetime.
+
+## DeliveryState
+
+Portable [job state](../README.md#make-retries-durable) contains `state`, `createdAt`, `at`, `tries` and an optional policy. For a waiting job, `at` is the next eligible time. For a sending job it is the lease deadline.
+
+## claimDelivery
+
+`claimDelivery(row, now, force?)` returns a lease patch, an expiry decision or null. Atomically apply the decision when implementing a [store](../README.md#make-retries-durable). Force can wake a waiting job early in tests. It never overrides an active lease.
+
+## finishDelivery
+
+`finishDelivery(row, attempt, sent, now)` returns a delivery result or null for an inactive attempt. Check and apply in one transaction. Clear the payload on both terminal [transitions](../README.md#make-retries-durable).
+
+## DeliveryResult
+
+A [delivery](../README.md#make-retries-durable) is `waiting` with a positive `waitMs`, or `sent` or `gaveUp` with a null delay.
+
+# Transactional reference
+
+Import these from `typebound/testing`.
+
+## memory
+
+`memory(initial, policy?)` creates a [test store](../README.md#make-retries-durable). Spread `ports` into the host. Execute writes inside `transaction(fn)`. A rejected callback discards all changes. The store serializes callbacks and requires structured-cloneable data. Keep transactions independent and avoid nesting. Use `snapshot()` to inspect detached data, receipts and jobs. Control time with `claim(id, now, force?)`, `end(id, attempt, sent, now)` and `carry(id, now, handlers)`. The reference supplies undefined as the handler context.
+
+## MemoryTx
+
+`MemoryTx<State>` exposes only the transaction's application data via `tx.data`. The [store](../README.md#make-retries-durable) rejects calls through expired handles.
+
+# Convex persistence
+
+Import the following from `typebound/convex/durable` except where indicated. See the [installation steps](convex.md#durable-operations).
+
+## default
+
+The default export of `typebound/convex/durable/convex.config` defines the [Convex component](../README.md#use-convex). Mount once with a stable name.
+
+## ComponentApi
+
+[Convex codegen](../README.md#use-convex) reads this type via `typebound/convex/durable/_generated/component.js`. It derives the component references from the actual functions.
+
+## DurableComponent
+
+The mounted [component](../README.md#use-convex) contains internal history and job references. The `open` diagnostic query samples at most 100 rows per unfinished state. Recovery uses cursor pagination. The history list contains completed operations and is intended for bounded diagnostics.
+
+## history
+
+`history(component)` supplies request comparison, lookup and persistence for [retries](../README.md#retry-a-request). Counted refusals participate in deduplication.
+
+## errands
+
+`errands(component, worker, policy?)` supplies the enqueue port for [Convex](../README.md#use-convex). It schedules the first delivery from the committing mutation.
+
+## reported
+
+`reported(component)` provides a module named `set` in the returned object and the system-only `report` operation. Install the module and bind the operation to an internal [mutation](../README.md#use-convex). Unknown or superseded attempts are refused.
+
+## CarryCtx
+
+A carrier can use the [Convex action](../README.md#use-convex) methods `runQuery`, `runMutation` and `scheduler`.
+
+## Carrying
+
+A [worker](../README.md#use-convex) needs a mounted component, registered carriers, an injected clock, an internal report mutation and an internal action reference called `again`.
+
+## carry
+
+`carry(ctx, deps, id)` claims a job, dispatches it and reports the outcome. An early timer schedules a new wake-up. Uncaught failures leave the lease available for [recovery](../README.md#make-retries-durable) after its deadline. The optional fourth argument forces waiting work in tests.
+
+## sweep
+
+`sweep(ctx, deps)` schedules due jobs and abandoned leases. Register it as an internal action with a [Convex](../README.md#use-convex) cron.
+
+## settle
+
+`settle(ctx, deps)` is a test helper that tries unfinished jobs and briefly waits for concurrent workers. Keep it internal and away from [client calls](../README.md#use-convex).
+
+# Convex test integration
+
+Import these from `typebound/convex/durable/testing` in a test harness.
+
+## schema
+
+Register the [Convex](../README.md#use-convex) tables and indexes with the component test host.
+
+## modules
+
+Lazy loaders for the packaged [component](../README.md#use-convex) let tests register functions without checking out source.
+
+## api
+
+Typed references for exercising the component directly in [Convex tests](../README.md#use-convex).
+
+## reportReasons
+
+The exact refusal names of the [internal report](../README.md#use-convex) for tests that verify both checks fire.

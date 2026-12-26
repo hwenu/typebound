@@ -49,7 +49,7 @@ type Members<T, K extends string> = T extends Record<K, readonly unknown[]> ? T[
 type Rules<M extends Names> = Members<M[number], "guards"> | Members<M[number], "reactions">
 type ListensTo<T> = T extends { event: { name: infer N extends string } } ? N : never
 type Orphans<M extends Names> = Exclude<ListensTo<Rules<M>>, EventNames<Extract<All<M>, Operation>>>
-type Planned<M extends Names> = Members<All<M> | Members<M[number], "reactions">, "effects">
+export type Planned<M extends Names> = Members<All<M> | Members<M[number], "reactions">, "effects">
 type NeedsPolicy<M extends Names> = Exclude<Extract<All<M>, Header>["needs"], "system" | "anyone" | "yourself">
 type RequiredPorts<M extends Names> =
   | ([Extract<Planned<M>, Key<"job">>] extends [never] ? never : "enqueue")

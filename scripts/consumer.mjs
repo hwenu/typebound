@@ -15,7 +15,7 @@ try {
   const run = (command, args) => execFileSync(command, args, { cwd: dir, stdio: "inherit" })
   run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "./" + packed.filename])
   assert(!existsSync(join(dir, "node_modules/convex")))
-  const demos = ["hello.ts", "checkout.ts", "lifecycle.ts", "retry.ts"]
+  const demos = ["hello.ts", "checkout.ts", "lifecycle.ts", "retry.ts", "durable.ts"]
   for (const file of demos) copyFileSync(join("test/tutorial", file), join(dir, file))
   run(process.execPath, [
     resolve("node_modules/typescript/bin/tsc"),

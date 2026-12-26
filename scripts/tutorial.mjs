@@ -22,4 +22,7 @@ example("hello.ts", code[0], "The Wind in the Willows")
 example("checkout.ts", code.slice(1, 6).join("\n"), expected(intro) + "\nChoose a different copy.")
 example("lifecycle.ts", code[6], "allowed\nillegal")
 example("retry.ts", blocks(host)[0], expected(host))
-console.log("Tutorial: eight TypeScript blocks executed in four programs and output checked.")
+
+const durable = read("docs/durable.md")
+example("durable.ts", blocks(durable).join("\n"), expected(durable))
+console.log("Executed all five tutorials and verified the output.")

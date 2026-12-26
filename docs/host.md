@@ -22,7 +22,7 @@ A refusal usually leaves no trace. To count a failed attempt, add a third callba
 
 ## Schedule work
 
-A [job](reference.md#job) hands its validated payload, name and operation timestamp to `enqueue(tx, job)`. Write a durable queue record with that transaction. Run external operations after commit. The host supplies retries, expiry, delivery deduplication and payload cleanup. A Map or an array provides no transaction guarantees.
+A [job](reference.md#job) hands its validated payload, name and operation timestamp to `enqueue(tx, job)`. Write a durable queue record with that transaction. Run external operations after commit. The [Durable adapter](durable.md) provides retries, expiry and payload cleanup. Deduplicate provider calls by job ID. A Map or an array provides no transaction guarantees.
 
 ## Inspect a run
 

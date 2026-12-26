@@ -126,3 +126,15 @@ for (const installed of app.modules) {
   // @ts-expect-error the installed action list cannot be edited
   installed.actions.pop()
 }
+
+import { carrier as worker } from "typebound/durable"
+const parcel = job("post.parcel", fields({ weight: "number" }))
+worker(parcel, (_ctx, { payload }) => {
+  // @ts-expect-error wrong field on delivered job
+  payload.address
+  return "done"
+})
+// @ts-expect-error incompatible delivery payload
+worker(parcel, (_ctx, { payload }: { payload: { weight: string } }) => "done")
+// @ts-expect-error invalid delivery outcome
+worker(parcel, () => "ignored")

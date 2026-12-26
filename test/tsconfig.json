@@ -1,5 +1,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "rootDir": "..", "types": ["node"], "noEmit": true },
+  "exclude": ["./proof"],
   "include": ["./**/*.ts"]
 }

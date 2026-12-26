@@ -1,6 +1,6 @@
 {
   "name": "typebound",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Declare typed operations, permissions, refusals and events in TypeScript.",
   "type": "module",
   "sideEffects": false,
@@ -18,13 +18,38 @@
     "./convex": {
       "types": "./dist/convex.d.ts",
       "import": "./dist/convex.js"
+    },
+    "./durable": {
+      "types": "./dist/durable/index.d.ts",
+      "import": "./dist/durable/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    },
+    "./convex/durable": {
+      "types": "./dist/convex/durable/index.d.ts",
+      "import": "./dist/convex/durable/index.js"
+    },
+    "./convex/durable/testing": {
+      "types": "./dist/convex/durable/testing.d.ts",
+      "import": "./dist/convex/durable/testing.js"
+    },
+    "./convex/durable/convex.config": {
+      "types": "./dist/convex/durable/component/convex.config.d.ts",
+      "import": "./dist/convex/durable/component/convex.config.js"
+    },
+    "./convex/durable/_generated/component.js": {
+      "types": "./dist/convex/durable/componentApi.d.ts",
+      "import": "./dist/convex/durable/componentApi.js"
     }
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "prepack": "npm run build",
     "check": "node scripts/check.mjs",
-    "test": "npm run build && npm run check && node --test test/*.test.ts test/*.test.mjs && node scripts/consumer.mjs"
+    "test": "npm run build && npm run check && node --test test/*.test.ts test/*.test.mjs && node scripts/mutations.mjs && node scripts/consumer.mjs",
+    "test:proof": "node test/proof/run.mjs"
   },
   "peerDependencies": {
     "convex": "^1.52.0"

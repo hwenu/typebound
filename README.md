@@ -4,14 +4,14 @@ Declare a business operation once. TypeScript checks the inputs, permissions, ef
 
 Imagine two desks in a library. Loans knows whether a book is available. Reservations knows who has a hold on it. A checkout must satisfy both desks before anyone changes the catalogue. You can add Reservations without editing Loans.
 
-[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Convex](#use-convex) · [Reference](docs/reference.md)
+[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Durable](docs/durable.md) · [Convex](#use-convex) · [Reference](docs/reference.md)
 
 ## Quick start
 
-Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.1.1) and install the file in your project.
+Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.2.0) and install the file in your project.
 
 ```sh
-npm install ./typebound-0.1.1.tgz
+npm install ./typebound-0.2.0.tgz
 ```
 
 You can also make the same archive from a clone with `npm ci && npm pack`.
@@ -220,12 +220,18 @@ console.log(copy.transition("available", "loaned").kind)
 console.log(copy.transition("available", "lost").kind)
 ```
 
+## Make retries durable
+
+[Run a complete loan and reminder](docs/durable.md) with a lost reply and a lost delivery acknowledgement. The `typebound/durable` entry point provides typed carriers, request fingerprints and delivery rules. Try them in a transactional memory store from `typebound/testing`. Both entry points work without Convex.
+
 ## Use Convex
 
-Install Convex alongside Typebound. Import the adapter from `typebound/convex`. It produces ordinary Convex query and mutation definitions. The database provides transactions. Your app supplies its own authentication, policy, history and queue.
+Install Convex alongside Typebound. Import the adapter from `typebound/convex`. It produces ordinary Convex query and mutation definitions. The database provides transactions. Your app supplies identity, policy and time. For persistent receipts and background jobs, [mount the Durable component](docs/convex.md#durable-operations).
 
 Follow the [Convex quick start](docs/convex.md) to mount an action in a Convex app. The standalone entry point never imports Convex.
 
 ## Develop
 
 Run `npm ci`, then `npm test`. The suite compiles the examples and type-error cases, runs the tutorial, and checks the packed package from an empty consumer project. See the [reference](docs/reference.md) for public exports.
+
+Run `npm run test:proof` after building to install the archive in a disposable app. The same orders run in memory and on local Convex. The test restarts the backend with outstanding work and checks recovery. The CLI can download a local backend on the first run.

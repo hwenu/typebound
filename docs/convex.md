@@ -88,3 +88,25 @@ Pass a second argument to [`bind`](reference.md#bind) with extra Convex argument
 ## Keep internal operations internal
 
 Use `kit.system(op)` with an internal mutation builder. Typebound checks the operation's entry point and denies a call if the identity port reports a user. Convex decides whether that entry point is public. Never export a system handler through a public mutation builder.
+
+## Durable operations
+
+Mount the component in `convex/convex.config.ts`. Pick a stable name. Renaming an existing mount changes which data the app uses.
+
+```ts
+import { defineApp } from "convex/server"
+import durable from "typebound/convex/durable/convex.config"
+
+const app = defineApp()
+app.use(durable, { name: "ledger" })
+export default app
+```
+
+Run Convex codegen. The [working print desk](https://github.com/hwenu/typebound/tree/v0.2.0/test/proof) contains a complete application. It uses a controlled clock and separate commands for failure injection. For an application with one clock and one set of operations, wire the following pieces together.
+
+1. In your host, call `reported(components.ledger)` once and include its `set` alongside your modules. Put `history(components.ledger)` and `errands(components.ledger, internal.worker.deliver)` in the `history` and `enqueue` ports. Pass the same host clock to operations and workers.
+2. Build the registry with `carriersFor(app.modules, handlers)` as in the [memory tutorial](durable.md#try-it-locally). Supply that registry, the component, clock, `report: internal.worker.report` and `again: internal.worker.deliver` as a [Carrying](reference.md#carrying) value. Annotate the references with `Carrying["again"]` and `Carrying["report"]` to break inference cycles with codegen.
+3. In `convex/worker.ts`, register the report through `internalMutation(bind(app).system(reporter.report))`. Register two internal actions. The `deliver` handler accepts a string `id` and awaits `carry(ctx, deps, id)`. The recovery action awaits `sweep(ctx, deps)`. Run recovery regularly using a Convex cron so jobs survive a worker crash. The sweep pages through due jobs. Each worker must claim a lease before dispatch.
+4. Give clients only the public operations. Use the provider's idempotency facility with the stable delivery ID. Monitor failed workers and expired jobs. Review [recovery](durable.md#recovery) before changing a job schema.
+
+The component writes receipts and queued work in the same mutation as business writes. The stored names `company` and `gave` represent a scope and a receipt. The adapter translates them. Keep these fields, the component name, operation names and pending jobs compatible during upgrades. When using custom timing, the row stores its policy. Rollbacks must support that optional field.

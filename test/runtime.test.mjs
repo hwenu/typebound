@@ -156,3 +156,30 @@ test("incomplete host ports fail during composition before a request can arrive"
       code: "composition",
     })
 })
+
+test("an undeclared step cannot run before checking the full plan", async () => {
+  let writes = 0
+  const step = typebound().write("book.record", () => {
+    writes++
+  })
+  const op = action({ ...config, change: () => [step({})] })
+  const app = compose({ modules: [{ name: "desk", actions: [op] }], ports })
+  await assert.rejects(app.run(op, null, { input: { id: "a" } }), /Undeclared effect/)
+  assert.equal(writes, 0)
+})
+
+test("a stored receipt prevents a second write even if the original reply was lost", async () => {
+  let writes = 0
+  const previous = { action: checkout.name, scope: "", at: 1, kind: "done", terms: "same", receipt: {} }
+  const history = {
+    find: () => previous,
+    terms: () => "same",
+    add: () => {
+      writes++
+    },
+  }
+  const app = compose({ modules: [desk], ports: { ...ports, history } })
+  const answer = await app.run(checkout, null, { request: "r", input: { id: "1" } })
+  assert.equal(writes, 0, "receipt written twice")
+  assert.equal(answer.kind, "already")
+})
