@@ -84,6 +84,11 @@ export function actions<R, W extends R>() {
       needs: spec.needs,
       input: spec.input,
       resource: (raw) => spec.scope?.({ input: spec.input.parse(raw) }),
+      details: Object.freeze({
+        receipt: spec.receipt,
+        counts: Object.freeze(rules.filter((r) => r.count).map((r) => r.code)),
+        result: spec.result ? "opaque" : "receipt",
+      }),
       reasons: Object.freeze(rules.map(({ code }) => code)),
       effects: Object.freeze([...spec.effects]),
     }

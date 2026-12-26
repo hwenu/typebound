@@ -12,7 +12,7 @@ import { typebound } from "./index.js"
 import type { Action } from "./action.js"
 import type { All, Application, Module, Public, Request } from "./compose.js"
 import type { Operation } from "./host.js"
-import { record, TypeboundError, type Data, type Schema } from "./schema.js"
+import { record, rememberShape, TypeboundError, type Data, type Schema, type ShapeDescription } from "./schema.js"
 import type { View } from "./view.js"
 
 export type ViewCtx = Pick<GenericQueryCtx<GenericDataModel>, "auth" | "runQuery">
@@ -26,6 +26,7 @@ type Input<F extends PropertyValidators> = Schema<ObjectType<F>> & { validator: 
 
 /** Keep Convex's validator in the endpoint. Validate direct calls as well. */
 export function args<F extends PropertyValidators>(fields: F, custom?: Schema<ObjectType<F>>): Input<F> {
+  fields = { ...fields }
   const validator = v.object(fields)
   const entries = Object.entries(fields)
   if (
@@ -61,7 +62,7 @@ export function args<F extends PropertyValidators>(fields: F, custom?: Schema<Ob
       }
     })
   }
-  return {
+  const input: Input<F> = {
     validator,
     keys: Object.freeze(Object.keys(fields)),
     parse(raw: unknown) {
@@ -70,6 +71,22 @@ export function args<F extends PropertyValidators>(fields: F, custom?: Schema<Ob
       return raw
     },
   }
+  if (custom) return input
+  const shape: Exclude<ShapeDescription, "opaque">[number][] = []
+  for (const [name, field] of entries) {
+    const type = field.kind === "float64" ? "number" : field.kind
+    if (
+      type !== "string" &&
+      type !== "boolean" &&
+      type !== "int64" &&
+      type !== "number" &&
+      type !== "bytes" &&
+      type !== "null"
+    )
+      return input
+    shape.push({ name, type, optional: field.isOptional === "optional" })
+  }
+  return rememberShape(input, shape)
 }
 
 export function mutationStep<const N extends string, M extends FunctionReference<"mutation", FunctionVisibility>>(

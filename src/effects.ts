@@ -80,7 +80,7 @@ export function save<W, N extends string, O extends Data>(command: Command<W, N,
   return { ...command, kind: "save" }
 }
 
-export type Effect = Key<"write"> | Key<"event"> | Key<"job">
+export type Effect = Key<"write"> | ((Key<"event"> | Key<"job">) & { readonly payload?: Schema<Data> })
 type Names<E extends readonly Effect[], K extends string> = Extract<E[number], { kind: K }>["name"]
 export type Followup<W, E extends readonly Effect[] = readonly Effect[]> =
   Command<W, Names<E, "write">> | Message<"job", Names<E, "job">>

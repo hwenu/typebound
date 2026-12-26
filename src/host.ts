@@ -83,6 +83,11 @@ export type Operation = Header & {
   readonly kind: "action"
   readonly effects: readonly Effect[]
   readonly reasons: readonly string[]
+  readonly details?: {
+    readonly receipt: Schema<Data>
+    readonly counts: readonly string[]
+    readonly result: "receipt" | "opaque"
+  }
 }
 
 export async function identify<R, W extends R>(

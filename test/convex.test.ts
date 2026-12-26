@@ -118,3 +118,41 @@ export function rejectInvalidBindings() {
   // @ts-expect-error the public operation cannot use the privileged path
   tracked.system(send)
 }
+
+test("the manifest preserves simple Convex types and treats custom parsers and literals as opaque", () => {
+  const first = view({
+    name: "fields",
+    needs: "anyone",
+    input: args({ amount: v.int64(), note: v.optional(v.string()), read: v.float64() }),
+    show: () => null,
+  })
+  const second = view({
+    name: "literal",
+    needs: "anyone",
+    input: args({ value: v.literal("NEVER_EXPORT_THIS") }),
+    show: () => null,
+  })
+  const third = view({
+    name: "custom",
+    needs: "anyone",
+    input: args({ value: v.string() }, fields({ value: "string" })),
+    show: () => null,
+  })
+  const manifest = compose({
+    modules: [{ name: "sample", views: [first, second, third] }],
+    ports: { who: () => null, now: () => 1 },
+  }).describe({ format: "manifest" })
+  assert.deepEqual(
+    manifest.operations.map((op) => op.input),
+    [
+      "opaque",
+      [
+        { name: "amount", type: "int64", optional: false },
+        { name: "note", type: "string", optional: true },
+        { name: "read", type: "number", optional: false },
+      ],
+      "opaque",
+    ],
+  )
+  assert(!JSON.stringify(manifest).includes("NEVER_EXPORT_THIS"))
+})

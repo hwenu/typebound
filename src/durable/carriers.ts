@@ -10,6 +10,7 @@ export type Carrier<C = unknown, N extends string = string> = {
   readonly deliver: (ctx: C, delivery: Delivery<unknown>) => Promise<Outcome>
 }
 export type Carriers<C = unknown> = {
+  readonly bindings?: readonly Key<"job">[]
   readonly deliver: (ctx: C, kind: string, delivery: Delivery<unknown>) => Promise<Outcome>
 }
 
@@ -63,5 +64,8 @@ export function carriersFor<const M extends readonly Source[], C = unknown, cons
     if (!handler) throw new TypeboundError("composition", 'no carrier registered for errand kind "' + kind + '"')
     return handler.deliver(ctx, delivery)
   }
-  return Object.freeze({ deliver })
+  const bindings = Array.from(byName.values(), ({ name, key }): Key<"job"> =>
+    Object.freeze({ kind: "job", name, key }),
+  )
+  return Object.freeze({ deliver, bindings: Object.freeze(bindings) })
 }

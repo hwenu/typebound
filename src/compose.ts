@@ -1,3 +1,4 @@
+import { catalogue, withCarriers, type Description, type Manifest } from "./manifest.js"
 import type { Action } from "./action.js"
 import { isGate, type Effect, type Key } from "./effects.js"
 import {
@@ -233,7 +234,7 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
     installed(view)
     return view.inspect(db, ports, call, testing)
   }
-  function describe() {
+  function summary() {
     return modules.map((m) => ({
       module: m.name,
       actions: (m.actions ?? []).map((a) => ({
@@ -246,6 +247,14 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
       guards: (m.guards ?? []).map((g) => ({ event: g.event.name, reason: g.reason })),
       reactions: (m.reactions ?? []).map((r) => ({ event: r.event.name, effects: r.effects.map((e) => e.name) })),
     }))
+  }
+  let manifest: Manifest | undefined
+  function describe(options: Description): Manifest
+  function describe(): ReturnType<typeof summary>
+  function describe(options?: Description) {
+    if (!options) return summary()
+    manifest ??= catalogue(modules, [...permissions.keys()], effects, tracksRequests)
+    return withCarriers(manifest, options, effects)
   }
   return Object.freeze({ run, system, look, describe, tracksRequests, modules: inventory })
 }
