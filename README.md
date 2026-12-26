@@ -1,0 +1,195 @@
+# Typebound
+
+Declare a business operation once. TypeScript checks the inputs, permissions, effects and possible refusals. Typebound checks the assembled modules and runs each operation in the same order.
+
+Imagine two desks in a library. Loans knows whether a book is available. Reservations knows who has a hold on it. A checkout must satisfy both desks before anyone changes the catalogue. You can add Reservations without editing Loans.
+
+[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Convex](#use-convex) · [Reference](docs/reference.md)
+
+## Quick start
+
+Use Node 24 or later and a TypeScript project with strict mode and ESM. From a clone of this repo, run `npm ci && npm test`. To install in another project, run `npm run build && npm pack` here, then run `npm install /path/to/typebound-0.1.0.tgz` there. The core has no runtime dependencies.
+
+Save this as `hello.ts` and run `node hello.ts`.
+
+```ts
+import { fields, typebound } from "typebound"
+
+const { view, compose } = typebound<ReadonlyMap<string, string>>()
+const title = view({
+  name: "books.title",
+  needs: "anyone",
+  input: fields({ id: "string" }),
+  show: (books, { input }) => books.get(input.id) ?? null,
+})
+const app = compose({
+  modules: [{ name: "books", views: [title] }],
+  ports: { who: () => null, now: () => Date.now() },
+})
+
+const books = new Map([["b1", "The Wind in the Willows"]])
+console.log(await app.look(title, books, { input: { id: "b1" } }))
+```
+
+The program prints `The Wind in the Willows`. The [view](#read-without-writing) takes a string ID and returns a title or null.
+
+## Learn
+
+Start a fresh file called `checkout.ts`. Paste the next four blocks into it in order. Each step adds a rule you can observe. The examples use a Map and a Set so you can see exactly what changed.
+
+### 1. Describe what the two desks share
+
+A [permission](docs/reference.md#permission) names a decision. The host supplies the policy. An [event](docs/reference.md#event) names a fact that other modules can respond to in the same transaction. A [job](docs/reference.md#job) describes work for a queue. [Fields](docs/reference.md#fields) check the exact shape of a flat object and infer its TypeScript type.
+
+```ts
+import { event, fields, job, permission, save, typebound } from "typebound"
+
+type Desk = {
+  available: Set<string>
+  holds: Map<string, string>
+  letters: string[]
+}
+
+const { action, write, guard, when, compose } = typebound<Desk>()
+const borrow = permission("loans.borrow")
+const book = fields({ id: "string" })
+const borrowed = event("loans.borrowed", book)
+const reminder = job("mail.reminder", fields({ id: "string", reader: "string" }))
+```
+
+Each desk imports the same event object. A handler receives a checked payload. Passing a number for the book ID is a type error. A second event with the same spelling is a different declaration and fails composition.
+
+### 2. Declare the checkout
+
+A **write** describes a change to storage. Calling it prepares a step. Only the runtime executes that step. An **action** declares which steps are possible, what it reads first, and when to refuse.
+
+```ts
+const lend = write("copies.lend", (desk, id: string) => {
+  desk.available.delete(id)
+  return { id }
+})
+
+const checkout = action({
+  name: "loans.checkout",
+  input: book,
+  needs: borrow,
+  reads: (desk, { input }) => desk.available.has(input.id),
+  refuse: [["unavailable", ({ facts }) => !facts]],
+  effects: [lend, borrowed, reminder],
+  change: ({ input, actor }) => [
+    save(lend(input.id)),
+    borrowed.emit(input),
+    reminder.enqueue({ id: input.id, reader: actor.person }),
+  ],
+  receipt: book,
+})
+```
+
+Read the declaration from top to bottom. The host must grant `loans.borrow`. The availability check supplies `facts`. An unavailable copy returns a typed refusal. The three possible effects are visible even when a particular call schedules fewer of them.
+
+[Save](docs/reference.md#save) selects the write whose result becomes the receipt. The receipt schema checks that result. Other writes never contribute fields. Use `receipt: fields({})` and omit the saved write for operations that return no data.
+
+### 3. Add a second module
+
+Reservations can block a checkout or clear a hold after a successful loan. The **guard** below returns true to block. The **reaction** runs only after the action's own writes succeed. Both use the event from step 1.
+
+```ts
+const held = guard(borrowed, "reserved", (desk, { payload, actor }) => {
+  const owner = desk.holds.get(payload.id)
+  return owner !== undefined && owner !== actor.person
+})
+
+const clear = write("holds.clear", (desk, id: string) => desk.holds.delete(id))
+const release = when(borrowed, {
+  effects: [clear],
+  change: ({ payload }) => [clear(payload.id)],
+})
+```
+
+The guard runs before the first write even though the event appears after the loan in the change list. A reaction can write or enqueue work. It cannot trigger a second wave of events.
+
+### 4. Assemble the app and try both outcomes
+
+A **module** groups operations and rules. **Composition** checks the modules together. **Ports** connect them to identity, time, policy and persistence. This example stores reminders in an array so you can inspect the queue.
+
+```ts
+const app = compose({
+  permissions: [borrow],
+  modules: [
+    { name: "loans", actions: [checkout] },
+    { name: "reservations", guards: [held], reactions: [release] },
+  ],
+  ports: {
+    who: () => "mira",
+    now: () => Date.now(),
+    may: (_, { needs }) => needs === borrow.name ? { kind: "yes" } : { kind: "no", ask: [] },
+    enqueue: (desk, { name, payload }) => {
+      const { reader, id } = reminder.payload.parse(payload)
+      desk.letters.push(`${name} for ${reader} about ${id}`)
+    },
+  },
+})
+
+const desk: Desk = {
+  available: new Set(["b1", "b2"]),
+  holds: new Map([["b1", "jo"], ["b2", "mira"]]),
+  letters: [],
+}
+
+console.log(await app.run(checkout, desk, { input: { id: "b1" } }))
+console.log(await app.run(checkout, desk, { input: { id: "b2" } }))
+console.log(desk.letters)
+```
+
+Run `node checkout.ts`. Jo keeps the first book on hold. Mira gets the second book and one reminder.
+
+```text
+{ kind: 'refused', because: 'reserved' }
+{ kind: 'done', id: 'b2' }
+[ 'mail.reminder for mira about b2' ]
+```
+
+Inspect `app.describe()` to see each operation's declared permissions, effects, guard reasons and reactions before running it. The inventory describes possible steps. It cannot inspect arbitrary code inside a storage function.
+
+### Read without writing
+
+A view declares a name, input, permission and a read function called `show`. It returns null for unavailable or hidden data. Use `may: [checkout]` on an object or list of objects to add the policy's answer for each row. A hint helps draw a button. Running the action checks the permission again.
+
+Use [`typebound`](docs/reference.md#typebound) with two type arguments to give reads a smaller interface than writes. For example, `typebound<ReadonlyMap<string, string>, Map<string, string>>()` prevents a view from calling `set`.
+
+### Decide who can act
+
+Use `"anyone"` for public access and `"yourself"` for a signed-in caller. Register named permissions at composition and implement `may` on the host. A scoped action can select a resource with `scope: ({ input }) => input.id`. A protected operation receives the caller and the enclosing scope from the host. Keep `"system"` actions on an internal entry point.
+
+### Handle errors
+
+| Situation | What the caller sees | What to do |
+| --- | --- | --- |
+| A business rule blocks a change | `refused` with a declared `because` | Handle that reason in the UI |
+| The caller needs to sign in | `signedOut` | Start sign-in |
+| Policy says no | `denied` with `needs` and `ask` | Explain the missing permission |
+| A request ID has different terms | `otherTerms` | Give the new intent a new ID |
+| A declaration or payload is inconsistent | [`TypeboundError`](docs/reference.md#typebounderror) with a stable code | Fix the declaration or reject the invalid data |
+| Storage throws | The original exception | Let the transaction roll back |
+
+Refusals are checked in order. The first one wins. A third function in a refusal tuple can prepare writes to count an attempt. All other refusals leave storage untouched. The application derives a union of refusal names from the action and the guards attached to its events.
+
+### Retry a request
+
+Pass a stable `request` with each call when the host provides history. The host looks up the caller and request ID in the same transaction as the writes. Typebound compares the operation, scope and input fingerprint. Identical requests return `already` with the saved receipt. A counted refusal replays its original reason. Ordinary refusals leave the ID available.
+
+Store only data safe to replay. Use `result` to read fresh data from a validated receipt on first execution and replay. The host owns any access check for that fresh data. The queue and history must participate in the same transaction as the changes. The in-memory tutorial has neither durability nor rollback. See the [host guide](docs/host.md).
+
+### Keep state transitions explicit
+
+Use [`machine`](docs/reference.md#machine) to name the allowed next states when a record has a lifecycle. It checks the graph at construction. A transition is a decision. Persist the resulting state with a declared write.
+
+## Use Convex
+
+Install Convex alongside Typebound. Import the adapter from `typebound/convex`. It produces ordinary Convex query and mutation definitions. The database provides transactions. Your app supplies its own authentication, policy, history and queue.
+
+Follow the [Convex quick start](docs/convex.md) to mount an action in a Convex app. The standalone entry point never imports Convex.
+
+## Develop
+
+Run `npm ci`, then `npm test`. The suite compiles the examples and type-error cases, runs the tutorial, and checks the packed package from an empty consumer project. See the [reference](docs/reference.md) for public exports.
