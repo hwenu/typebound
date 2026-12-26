@@ -4,7 +4,7 @@ Declare a business operation once. TypeScript checks the inputs, permissions, ef
 
 Imagine two desks in a library. Loans knows whether a book is available. Reservations knows who has a hold on it. A checkout must satisfy both desks before anyone changes the catalogue. You can add Reservations without editing Loans.
 
-[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Durable](docs/durable.md) · [Convex](#use-convex) · [Reference](docs/reference.md)
+[Quick start](#quick-start) · [Build a checkout](#learn) · [Handle errors](#handle-errors) · [Durable](docs/durable.md) · [Agent tool](#give-an-agent-one-tool) · [Convex](#use-convex) · [Reference](docs/reference.md)
 
 ## Quick start
 
@@ -223,6 +223,89 @@ console.log(copy.transition("available", "lost").kind)
 ## Make retries durable
 
 [Run a complete loan and reminder](docs/durable.md) with a lost reply and a lost delivery acknowledgement. The `typebound/durable` entry point provides typed carriers, request fingerprints and delivery rules. Try them in a transactional memory store from `typebound/testing`. Both entry points work without Convex.
+
+## Give an agent one tool
+
+An agent may reserve five books per shift. Further requests go to a librarian for review. What happens when six arrive together and the agent loses a reply?
+
+Save this as `agent.ts` and run `node agent.ts` after the [quick start](#quick-start). One [memory store](docs/reference.md#memory) represents a single shift. The host supplies a simulated identity, branch and request ID. The agent supplies only the book ID. Keep the store in the host and pass just the object returned by `toolsFor` to the agent.
+
+```ts
+import { fields, permission, save, typebound } from "typebound"
+import { memory, type MemoryTx } from "typebound/testing"
+
+type Shift = { active: boolean; reserved: string[]; pending: string[] }
+const { action, write, compose } = typebound<MemoryTx<Shift>>()
+const borrow = permission("desk.borrow")
+const reserve = write("desk.reserve", (tx, id: string) => {
+  tx.data.reserved.push(id)
+  return { review: false }
+})
+const ask = write("desk.ask", (tx, id: string) => {
+  tx.data.pending.push(id)
+  return { review: true }
+})
+const book = fields({ id: "string" })
+const order = action({
+  name: "desk.request",
+  needs: borrow,
+  input: book,
+  reads: (tx) => tx.data.reserved.length,
+  refuse: [],
+  effects: [reserve, ask],
+  change: ({ facts, input }) => [save(facts < 5 ? reserve(input.id) : ask(input.id))],
+  receipt: fields({ review: "boolean" }),
+})
+
+export function openDesk() {
+  const desk = memory<Shift>({ active: true, reserved: [], pending: [] })
+  const app = compose({
+    modules: [{ name: "desk", actions: [order] }],
+    permissions: [borrow],
+    ports: {
+      ...desk.ports,
+      now: () => 100,
+      who: (tx) => tx.data.active ? "desk-agent" : null,
+      may: (_, { person, scope, needs }) =>
+        person === "desk-agent" && scope === "east" && needs === borrow.name
+          ? { kind: "yes" } : { kind: "no", ask: [] },
+    },
+  })
+
+  function toolsFor(request: string) {
+    return {
+      requestBook: (raw: unknown) => desk.transaction((tx) =>
+        app.run(order, tx, { scope: "east", request, input: book.parse(raw) }),
+      ),
+    }
+  }
+  return { desk, toolsFor }
+}
+
+const { desk, toolsFor } = openDesk()
+const calls = Array.from({ length: 6 }, (_, n) => toolsFor("order-" + n))
+await Promise.all(calls.map((tools, n) => tools.requestBook({ id: "book-" + n })))
+const retry = toolsFor("order-0")
+console.log((await retry.requestBook({ id: "book-0" })).kind)
+console.log((await retry.requestBook({ id: "another" })).kind)
+const { data } = desk.snapshot()
+console.log(data.reserved.length, data.pending.length)
+await desk.transaction((tx) => { tx.data.active = false })
+console.log((await retry.requestBook({ id: "book-0" })).kind)
+```
+
+```text
+already
+otherTerms
+5 1
+signedOut
+```
+
+Retrying the same intent spends no extra place. Changing the book under the same request ID yields `otherTerms`. After deactivation the host returns no identity, so the retry stops before receipt lookup. A successful action with `review: true` saved a request for a human. It reserved no book.
+
+The host exposes just `requestBook`. Keep the [operation inventory](docs/reference.md#typebound) private. In a real app, resolve the caller from a live credential and bind each request ID to an intent across transport retries. [Recheck access](docs/host.md#separate-receipts-and-responses) before returning sensitive data on replay. The in-memory example serializes calls. Use the [Convex adapter](docs/convex.md) to exercise concurrent database transactions.
+
+In a clone, `npm test` runs this example from the packed library for 100 shifts. It checks the stored decisions, retries both outcomes, rejects extra arguments and tests deactivation.
 
 ## Use Convex
 
