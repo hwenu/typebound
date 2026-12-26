@@ -15,7 +15,12 @@ type Question = {
 export type Denied = { kind: "denied"; needs: string; ask: string[] }
 export type Refused<C extends string> = { kind: "refused"; because: C; about?: Data }
 export type Answer<O extends Data, C extends string> =
-  ({ kind: "done" | "already" } & O) | Refused<C> | Denied | { kind: "signedOut" } | { kind: "otherTerms" }
+  | ({ kind: "done" } & O)
+  | ({ kind: "already" } & O)
+  | Refused<C>
+  | Denied
+  | { kind: "signedOut" }
+  | { kind: "otherTerms" }
 export type Entry = { action: string; terms: string; scope: string; at: number } & (
   { kind: "done"; receipt: Data } | Refused<string>
 )
@@ -72,7 +77,8 @@ export async function authorize<R, W extends R>(
   testing?: Probe,
 ): Promise<May> {
   const need = op.needs
-  if (need === "system") return { kind: "no", ask: [] }
+  if (need === "system" || (!actor.person && need !== "anyone" && !testing?.omit?.includes("who")))
+    return { kind: "no", ask: [] }
   if (need === "anyone" || need === "yourself" || testing?.omit?.includes("may")) return { kind: "yes" }
   if (!ports.may) throw new TypeboundError("composition", "Missing policy for " + op.name)
   const on = op.resource(input)

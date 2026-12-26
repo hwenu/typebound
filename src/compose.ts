@@ -40,11 +40,20 @@ type Dup<M extends Names, P extends Names> = Duplicates<M> | Duplicates<P> | Dup
 export type All<M extends Names> = List<M[number], "actions">[number] | List<M[number], "views">[number]
 type RequiredPermissions<M extends Names> = Exclude<Extract<All<M>, Header>["needs"], string>
 type Missing<M extends Names, P extends Names> = Exclude<RequiredPermissions<M>["name"], P[number]["name"]>
-type Valid<M extends Names, P extends Names> = [Dup<M, P>] extends [never]
-  ? [Missing<M, P>] extends [never]
-    ? unknown
-    : { "Unregistered permission": Missing<M, P> }
-  : { "Duplicate name": Dup<M, P> }
+type Members<T, K extends string> = T extends Record<K, readonly unknown[]> ? T[K][number] : never
+type Rules<M extends Names> = Members<M[number], "guards"> | Members<M[number], "reactions">
+type ListensTo<T> = T extends { event: { name: infer N extends string } } ? N : never
+type Orphans<M extends Names> = Exclude<ListensTo<Rules<M>>, EventNames<Extract<All<M>, Operation>>>
+type Planned<M extends Names> = Members<All<M> | Members<M[number], "reactions">, "effects">
+type NeedsPolicy<M extends Names> = Exclude<Extract<All<M>, Header>["needs"], "system" | "anyone" | "yourself">
+type RequiredPorts<M extends Names> =
+  | ([Extract<Planned<M>, Key<"job">>] extends [never] ? never : "enqueue")
+  | ([NeedsPolicy<M>] extends [never] ? never : "may")
+type Check<K extends string, Problem> = [Problem] extends [never] ? unknown : Record<K, Problem>
+type Valid<M extends Names, P extends Names, Host> = Check<"Duplicate name", Dup<M, P>> &
+  Check<"Unregistered permission", Missing<M, P>> &
+  Check<"No matching emitter", Orphans<M>> &
+  Check<"Missing port", Exclude<RequiredPorts<M>, keyof Host>>
 
 type EventNames<A extends Operation> = Extract<A["effects"][number], { kind: "event" }>["name"]
 type GuardReasons<M, E extends string> = M extends { guards: readonly (infer G)[] }
@@ -55,12 +64,18 @@ type GuardReasons<M, E extends string> = M extends { guards: readonly (infer G)[
 export type Reasons<A extends Operation, M extends readonly unknown[] = []> =
   A["reasons"][number] | GuardReasons<M[number], EventNames<A>>
 
-type Configuration<R, W extends R, M extends readonly Module<R, W>[], P extends readonly Key<"permission">[]> = {
+type Configuration<
+  R,
+  W extends R,
+  M extends readonly Module<R, W>[],
+  P extends readonly Key<"permission">[],
+  Host extends Ports<R, W>,
+> = {
   modules: M
   permissions?: P
-  ports: Ports<R, W>
+  ports: Host & Ports<R, W>
   testing?: Probe
-} & Valid<NoInfer<M>, NoInfer<P>>
+} & Valid<NoInfer<M>, NoInfer<P>, NoInfer<Host>>
 
 function fail(message: string): never {
   throw new TypeboundError("composition", message)
@@ -102,7 +117,7 @@ export function assembler<R, W extends R>() {
     const M extends readonly Module<R, W>[],
     Host extends Ports<R, W>,
     const P extends readonly Key<"permission">[] = [],
-  >(config: Configuration<R, W, M, P> & { ports: Host }) {
+  >(config: Configuration<R, W, M, P, Host>) {
     return assemble<R, W, M, Tracking<Host>>(config, tracking<Host>(config.ports))
   }
 }
@@ -195,7 +210,11 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
   ) {
     return execute<A, I, O>(op, tx, call, true)
   }
-  function look<I extends Data, T>(view: View<R, W, I, T> & Registered, db: R, call: Call<NoInfer<I>>) {
+  function look<I extends Data, T>(
+    view: View<R, W, I, T> & Registered,
+    db: R,
+    call: Omit<Call<NoInfer<I>>, "request">,
+  ) {
     installed(view)
     return view.inspect(db, ports, call, testing)
   }

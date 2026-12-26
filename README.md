@@ -8,7 +8,13 @@ Imagine two desks in a library. Loans knows whether a book is available. Reserva
 
 ## Quick start
 
-Use Node 24 or later and a TypeScript project with strict mode and ESM. From a clone of this repo, run `npm ci && npm test`. To install in another project, run `npm run build && npm pack` here, then run `npm install /path/to/typebound-0.1.0.tgz` there. The core has no runtime dependencies.
+Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.1.0) and install the file in your project.
+
+```sh
+npm install ./typebound-0.1.0.tgz
+```
+
+You can also make the same archive from a clone with `npm ci && npm pack`.
 
 Save this as `hello.ts` and run `node hello.ts`.
 
@@ -153,7 +159,7 @@ Inspect `app.describe()` to see each operation's declared permissions, effects, 
 
 ### Read without writing
 
-A view declares a name, input, permission and a read function called `show`. It returns null for unavailable or hidden data. Use `may: [checkout]` on an object or list of objects to add the policy's answer for each row. A hint helps draw a button. Running the action checks the permission again.
+A view declares a name, input, permission and a read function called `show`. It returns null for unavailable or hidden data. Use `may: [checkout]` on an object or list of objects to add the policy's answer for each row. A hint helps draw a button. Typebound selects the declared input fields from the view input and each row, with the row taking precedence. Include the fields a scoped action needs. Running the action checks the permission again.
 
 Use [`typebound`](docs/reference.md#typebound) with two type arguments to give reads a smaller interface than writes. For example, `typebound<ReadonlyMap<string, string>, Map<string, string>>()` prevents a view from calling `set`.
 
@@ -174,15 +180,45 @@ Use `"anyone"` for public access and `"yourself"` for a signed-in caller. Regist
 
 Refusals are checked in order. The first one wins. A third function in a refusal tuple can prepare writes to count an attempt. All other refusals leave storage untouched. The application derives a union of refusal names from the action and the guards attached to its events.
 
+Try adding the following to `checkout.ts`. Delete either message and TypeScript will tell you which reason needs handling. The reservation module contributes `reserved` without changing the checkout declaration.
+
+```ts
+import type { Reasons } from "typebound"
+
+type Why = Reasons<typeof checkout, typeof app.modules>
+const message: Record<Why, string> = {
+  unavailable: "Choose a different copy.",
+  reserved: "This copy is on hold for another reader.",
+}
+const again = await app.run(checkout, desk, { input: { id: "b2" } })
+if (again.kind === "refused") console.log(message[again.because])
+```
+
+The previous checkout removed b2, so this prints `Choose a different copy.`
+
 ### Retry a request
 
 Pass a stable `request` with each call when the host provides history. The host looks up the caller and request ID in the same transaction as the writes. Typebound compares the operation, scope and input fingerprint. Identical requests return `already` with the saved receipt. A counted refusal replays its original reason. Ordinary refusals leave the ID available.
 
-Store only data safe to replay. Use `result` to read fresh data from a validated receipt on first execution and replay. The host owns any access check for that fresh data. The queue and history must participate in the same transaction as the changes. The in-memory tutorial has neither durability nor rollback. See the [host guide](docs/host.md).
+Store only data safe to replay. Use `result` to read fresh data from a validated receipt on first execution and replay. The host owns any access check for that fresh data. The queue and history must participate in the same transaction as the changes. The in-memory tutorial has neither durability nor rollback. Run the [lost reply tutorial](docs/host.md#reproduce-a-lost-reply) to see the same reservation returned with an updated pickup location.
 
 ### Keep state transitions explicit
 
 Use [`machine`](docs/reference.md#machine) to name the allowed next states when a record has a lifecycle. It checks the graph at construction. A transition is a decision. Persist the resulting state with a declared write.
+
+Save this example as `lifecycle.ts` and run `node lifecycle.ts`. The first transition is allowed. The second would skip checkout and is illegal.
+
+```ts
+import { machine } from "typebound"
+
+const copy = machine({
+  name: "copy",
+  initial: "available",
+  states: { available: ["loaned"], loaned: ["available", "lost"], lost: [] },
+})
+console.log(copy.transition("available", "loaned").kind)
+console.log(copy.transition("available", "lost").kind)
+```
 
 ## Use Convex
 

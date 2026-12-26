@@ -1,4 +1,4 @@
-import { named, type Data, type Schema } from "./schema.js"
+import { named, type Data, type Payload, type Schema } from "./schema.js"
 
 export type Awaitable<T> = Promise<T> | T
 export type Key<K extends string, N extends string = string> = {
@@ -17,7 +17,7 @@ export function permission<const N extends string>(name: N) {
 
 export type Event<N extends string, P extends Data> = Key<"event", N> & {
   readonly payload: Schema<P>
-  readonly emit: (data: P) => Message<"event", N>
+  readonly emit: (data: Payload<P>) => Message<"event", N>
 }
 export type Message<K extends "event" | "job", N extends string = string> = {
   readonly kind: K
@@ -30,7 +30,7 @@ export function event<const N extends string, P extends Data>(name: N, payload: 
   return Object.freeze({
     ...source,
     payload,
-    emit(data: P): Message<"event", N> {
+    emit(data: Payload<P>): Message<"event", N> {
       return { kind: "event", source, payload: payload.parse(data) }
     },
   })
@@ -41,7 +41,7 @@ export function job<const N extends string, P extends Data>(name: N, payload: Sc
   return Object.freeze({
     ...source,
     payload,
-    enqueue(data: P): Message<"job", N> {
+    enqueue(data: Payload<P>): Message<"job", N> {
       return { kind: "job", source, payload: payload.parse(data) }
     },
   })

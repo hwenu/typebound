@@ -32,7 +32,7 @@ for (const file of files) {
   if (file !== "README.md") {
     let n = 0
     for (const [, lang, block] of text.matchAll(/^```(\w+)\n([\s\S]*?)^```/gm)) {
-      if (["text", "sh"].includes(lang)) continue
+      if (["text", "sh"].includes(lang) || file === "docs/host.md") continue
       assert.equal(lang, "ts")
       writeFileSync("test/tutorial/" + posix.basename(file) + "-" + n++ + ".ts", block)
     }

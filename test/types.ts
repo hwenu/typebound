@@ -92,3 +92,29 @@ const audited = compose({
 })
 // @ts-expect-error a history-backed operation requires a request ID
 audited.run(checkout, store, { input: { id: "ok" } })
+
+const orphan = event("loans.orphan", pick)
+const stray = guard(orphan, "held", () => true)
+const late = when(orphan, { effects: [take], change: ({ payload }) => [take(payload.id)] })
+// @ts-expect-error a guard requires an installed emitter
+compose({ modules: [{ name: "orphan", guards: [stray] }], ports })
+// @ts-expect-error a reaction requires an installed emitter
+compose({ modules: [loans, { name: "bad", reactions: [late] }], permissions: [borrow], ports })
+const noPolicy = { who: ports.who, now: ports.now, enqueue: ports.enqueue }
+// @ts-expect-error an action behind a permission needs a policy
+compose({ modules: [loans], permissions: [borrow], ports: noPolicy })
+const noQueue = { who: ports.who, now: ports.now, may: ports.may }
+// @ts-expect-error a declared job requires a queue
+compose({ modules: [loans], permissions: [borrow], ports: noQueue })
+const ready = event("loans.ready", fields({}))
+// @ts-expect-error an empty event has no payload fields
+ready.emit({ hidden: true })
+
+import { machine } from "typebound"
+// @ts-expect-error a literal graph cannot refer to an undeclared state
+machine({ name: "loan", initial: "out", states: { out: ["returned"] } })
+const publicView = view({ name: "ok.view", needs: "anyone", input: pick, show: () => 1 })
+const read = compose({ modules: [{ name: "lookup", views: [publicView] }], ports })
+// @ts-expect-error views never issue receipts
+read.look(publicView, store, { input: { id: "1" }, request: "r1" })
+export type SingleDone = Assert<Equal<Extract<Awaited<typeof check>, { kind: "done" }>["id"], string>>

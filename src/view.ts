@@ -75,7 +75,10 @@ export function views<R, W extends R>() {
         if (!record(item) || !base) return item
         const may: Record<string, Hint> = {}
         for (const op of meta.may) {
-          const answer = await authorize(ports, db, base, op, { ...input, ...item }, testing)
+          const row = { ...input, ...item }
+          const keys = op.input.keys
+          const args = keys ? Object.fromEntries(Object.entries(row).filter(([k]) => keys.includes(k))) : row
+          const answer = await authorize(ports, db, base, op, args, testing)
           may[op.name] =
             answer.kind === "yes"
               ? "yes"

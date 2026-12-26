@@ -36,3 +36,67 @@ The host must keep reads and planning functions free of side effects. Typebound 
 ## Test one rule in isolation
 
 The optional trusted `testing` configuration supports `afterStep(request)` for rollback tests and `omit` for mutation testing. An omission can name `who`, `may`, or an exact `operation:reason`. This setting deliberately removes safeguards in a test app. Never derive it from request input or enable it in production.
+
+## Reproduce a lost reply
+
+Save the following program as `retry.ts` and run `node retry.ts`. A library assigns a pickup counter to a reservation. Only its ID belongs in history. When the customer retries after a lost reply, the counter has changed. The library should show its new location without making a second reservation.
+
+```ts
+import { fields, save, typebound, type Entry } from "typebound"
+
+type Store = {
+  counter: string
+  reservations: number
+  history: Map<string, Entry>
+}
+const { action, write, compose } = typebound<Store>()
+const reserve = write("desk.reserve", (store, book: string) => {
+  store.reservations++
+  return { reservation: book + "-" + store.reservations }
+})
+const pickup = action({
+  name: "desk.pickup",
+  needs: "yourself",
+  input: fields({ book: "string" }),
+  reads: () => null,
+  refuse: [],
+  effects: [reserve],
+  change: ({ input }) => [save(reserve(input.book))],
+  receipt: fields({ reservation: "string" }),
+  result: (store, { receipt }) => ({ ...receipt, counter: store.counter }),
+})
+
+const app = compose({
+  modules: [{ name: "desk", actions: [pickup] }],
+  ports: {
+    who: () => "mira",
+    now: () => 100,
+    history: {
+      terms: (scope, action, input) => JSON.stringify([scope, action, input.book]),
+      find: (db, key) => db.history.get(JSON.stringify([key.person, key.request])) ?? null,
+      add: (tx, entry) => {
+        tx.history.set(JSON.stringify([entry.person, entry.request]), entry)
+      },
+    },
+  },
+})
+
+const store: Store = { counter: "East", reservations: 0, history: new Map() }
+const ask = (book: string) => app.run(pickup, store, { request: "same", input: { book } })
+console.log(await ask("b2"))
+store.counter = "West"
+console.log(await ask("b2"))
+console.log(await ask("b3"))
+console.log(store.reservations)
+```
+
+The output shows the same reservation twice, one rejection for changed terms and one stored reservation.
+
+```text
+{ kind: 'done', reservation: 'b2-1', counter: 'East' }
+{ kind: 'already', reservation: 'b2-1', counter: 'West' }
+{ kind: 'otherTerms' }
+1
+```
+
+This demo uses public catalogue IDs, one caller and sequential calls. The stringified tuple makes the full intent visible. For a real service use the transaction and fingerprint requirements in [Add history](#add-history).

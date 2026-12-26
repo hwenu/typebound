@@ -15,7 +15,8 @@ try {
   const run = (command, args) => execFileSync(command, args, { cwd: dir, stdio: "inherit" })
   run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "./" + packed.filename])
   assert(!existsSync(join(dir, "node_modules/convex")))
-  for (const file of ["hello.ts", "checkout.ts"]) copyFileSync(join("test/tutorial", file), join(dir, file))
+  const demos = ["hello.ts", "checkout.ts", "lifecycle.ts", "retry.ts"]
+  for (const file of demos) copyFileSync(join("test/tutorial", file), join(dir, file))
   run(process.execPath, [
     resolve("node_modules/typescript/bin/tsc"),
     "--strict",
@@ -24,11 +25,9 @@ try {
     "ES2022",
     "--module",
     "NodeNext",
-    "hello.ts",
-    "checkout.ts",
+    ...demos,
   ])
-  run(process.execPath, ["hello.ts"])
-  run(process.execPath, ["checkout.ts"])
+  for (const file of demos) run(process.execPath, [file])
   console.log(packed.filename, packed.size, "bytes. Verified in an empty project without Convex.")
 } finally {
   rmSync(dir, { recursive: true, force: true })

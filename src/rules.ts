@@ -10,9 +10,9 @@ export type Guard<R, N extends string = string, C extends string = string> = {
   readonly reason: C
   readonly blocks: (db: R, ctx: EventContext, message: Message<"event">) => Awaitable<boolean>
 }
-export type Reaction<W> = {
-  readonly event: Key<"event">
-  readonly effects: readonly Effect[]
+export type Reaction<W, N extends string = string, E extends Effect = Effect> = {
+  readonly event: Key<"event", N>
+  readonly effects: readonly E[]
   readonly plan: (ctx: EventContext, message: Message<"event">, receipt: Data) => readonly Followup<W>[]
 }
 
@@ -39,7 +39,7 @@ export function reactions<W>() {
       effects: E
       change: (given: Received<NoInfer<P>> & { receipt: Data }) => readonly Followup<W, NoInfer<E>>[]
     },
-  ): Reaction<W> {
+  ): Reaction<W, N, E[number]> {
     spec = { ...spec }
     return Object.freeze({
       event,

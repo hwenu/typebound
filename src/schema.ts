@@ -1,6 +1,6 @@
 export type Data = Record<string, unknown>
-export type Schema<T extends Data> = { parse: (raw: unknown) => T }
-export type Parsed<S extends Schema<Data>> = ReturnType<S["parse"]>
+export type Schema<T extends Data> = { parse: (raw: unknown) => T; readonly keys?: readonly string[] }
+export type Payload<P extends Data> = keyof P extends never ? Record<string, never> : P
 
 type Scalar = { string: string; number: number; boolean: boolean; bigint: bigint }
 type Shape = Record<string, keyof Scalar>
@@ -32,6 +32,7 @@ export function fields<const S extends Shape>(shape: S): Schema<Values<S>> {
     )
   }
   return Object.freeze({
+    keys: Object.freeze(Object.keys(shape)),
     parse(value: unknown) {
       if (!matches(value)) throw new TypeboundError("schema", "Expected fields " + JSON.stringify(shape))
       return value

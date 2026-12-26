@@ -102,7 +102,8 @@ test("dynamic modules reject duplicates, unregistered events, missing queue and 
   assert.throws(() => setup(modules.slice(1)), /emitter/)
   assert.throws(() => compose({ modules, permissions: [permission("loans.borrow")], ports }), /Unregistered/)
   const { enqueue: _, ...incomplete } = ports
-  assert.throws(() => compose({ modules, permissions: [loans], ports: incomplete }), /queue/)
+  const dynamic: Ports<Desk, Desk> = incomplete
+  assert.throws(() => compose({ modules, permissions: [loans], ports: dynamic }), /queue/)
 })
 test("a different declaration with the same name cannot replace a step", async () => {
   const { db, ports } = world()
@@ -220,4 +221,52 @@ test("only declared receipt fields can reach history", async () => {
   const app = compose({ modules: [{ name: "desk", actions: [op] }], ports })
   await assert.rejects(app.run(op, db, call), TypeboundError)
   assert.equal(log.size, 0)
+})
+
+test("permission hints use the action fields, even when rows include presentation data", async () => {
+  const { db, ports } = world()
+  const cards = view({
+    name: "books.cards",
+    needs: loans,
+    input: fields({}),
+    show: () => [
+      { id: "public", title: "One" },
+      { id: "private", title: "Two" },
+    ],
+    may: [lend],
+  })
+  const app = compose({
+    modules: [{ name: "desk", actions: [lend], views: [cards] }],
+    permissions: [loans],
+    ports,
+  })
+  assert.deepEqual(
+    (await app.look(cards, db, { input: {} }))?.map((r) => r.may["books.lend"]),
+    ["yes", { no: "loans.borrow" }],
+  )
+  assert.throws(() => book.parse({ id: "public", title: "One" }), TypeboundError)
+})
+
+test("an anonymous public view cannot advertise a signed-in action", async () => {
+  const { db, ports } = world()
+  db.user = null
+  const edit = action({
+    name: "books.edit",
+    input: book,
+    needs: "yourself",
+    reads: () => null,
+    refuse: [],
+    effects: [],
+    change: () => [],
+    receipt: fields({}),
+  })
+  const cards = view({
+    name: "books.cards",
+    needs: "anyone",
+    input: fields({}),
+    show: () => ({ id: "b" }),
+    may: [edit],
+  })
+  const app = compose({ modules: [{ name: "books", actions: [edit], views: [cards] }], ports })
+  assert.deepEqual((await app.look(cards, db, { input: {} }))?.may["books.edit"], { no: "yourself" })
 })

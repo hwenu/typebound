@@ -63,6 +63,7 @@ export function args<F extends PropertyValidators>(fields: F, custom?: Schema<Ob
   }
   return {
     validator,
+    keys: Object.freeze(Object.keys(fields)),
     parse(raw: unknown) {
       if (custom) return custom.parse(raw)
       if (!matches(raw)) throw new TypeboundError("schema", "Invalid Convex input")

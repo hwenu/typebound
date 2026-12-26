@@ -1,11 +1,17 @@
 import { named, TypeboundError } from "./schema.js"
 
 type Graph = Readonly<Record<string, readonly string[]>>
+type UnknownTargets<G extends Graph> = Exclude<G[keyof G][number], keyof G>
+type ValidGraph<G extends Graph> = string extends G[keyof G][number]
+  ? unknown
+  : [UnknownTargets<G>] extends [never]
+    ? unknown
+    : { "Unknown state": UnknownTargets<G> }
 
 export function machine<const G extends Graph>(spec: {
   name: string
   initial: NoInfer<keyof G & string>
-  states: G
+  states: G & ValidGraph<NoInfer<G>>
 }) {
   named(spec.name)
   const edges = new Map<string, readonly string[]>()

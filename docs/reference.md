@@ -15,7 +15,7 @@ The [tutorial](../README.md#learn) shows the complete interaction. All exports b
 | `when(event, spec)` | A transaction reaction with `effects` and `change`. The callback receives the payload, actor, time and receipt. No nested events. |
 | `compose(config)` | Installs `modules`, `ports`, optional `permissions` and optional [test settings](host.md#test-one-rule-in-isolation). Rejects duplicate names, missing policy or queues, unknown permissions and unmatched rules. |
 
-Modules have a unique name and optional lists of actions, views, guards and reactions. Composition returns a host with `run(action, tx, call)`, `system(action, tx, call)`, `look(view, db, call)` and `describe()`. The call has an input and optional scope. Mutation calls require a request ID when history is configured and exclude it otherwise. The host also exposes the original module declarations. A view returns its value or null. Actions return an [Answer](#answer). A missing operation or incorrectly bound system action throws [TypeboundError](#typebounderror).
+Modules have a unique name and optional lists of actions, views, guards and reactions. Composition returns a host with `run(action, tx, call)`, `system(action, tx, call)`, `look(view, db, call)` and `describe()`. The call has an input and optional scope. Mutation calls require a request ID when history is configured and exclude it otherwise. The host also exposes the original module declarations and a boolean `tracksRequests`. For literal declarations the compiler checks duplicate names, missing permissions, listeners with no emitter and required policy and queue ports. Composition checks the actual token identities and dynamically built lists at runtime. A view returns its value or null. Actions return an [Answer](#answer). A missing operation or incorrectly bound system action throws [TypeboundError](#typebounderror).
 
 The [execution order](host.md#inspect-a-run) explains the callback arguments. In an action, `reads(db, { input, actor, now })` produces `facts`. A refusal tuple holds a reason, a predicate returning a boolean or an object with `about`, and an optional count callback. Both the checks and the change function receive the original input, actor, timestamp and facts. The change function produces an ordered list of steps.
 
@@ -25,7 +25,7 @@ The [execution order](host.md#inspect-a-run) explains the callback arguments. In
 
 ## Schema
 
-`Schema<T>` is any object with `parse(raw: unknown): T` where T is a record. It validates [data at a boundary](../README.md#1-describe-what-the-two-desks-share). A custom parser must validate its input, reject malformed data and return the type it advertises.
+`Schema<T>` is any object with `parse(raw: unknown): T` where T is a record. It validates [data at a boundary](../README.md#1-describe-what-the-two-desks-share). A custom parser must validate its input, reject malformed data and return the type it advertises. Include a readonly list of field names in `keys` if a custom schema needs to project a view row for a policy hint. Without that list it receives the whole row merged with the view input.
 
 ## permission
 
