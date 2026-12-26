@@ -111,4 +111,32 @@ type WakeRecord = Readonly<
   } & ({ outcome: "skipped" | "early" | "gaveUp" } | Failure)
 >
 
-export type Observation = Envelope & (ActionRecord | ViewRecord | DeliveryRecord | WakeRecord)
+export type Candidate = Envelope & (ActionRecord | ViewRecord | DeliveryRecord | WakeRecord)
+type Person = "authenticated" | "anonymous"
+type Completed = "shown" | "missing" | "done" | "already" | "otherTerms" | "refused"
+type Access =
+  | { kind: "wake" | "delivery" }
+  | (Failure & ({ kind: "action" } | { kind: "system" } | { kind: "view" }))
+  | { kind: "action" | "view"; outcome: "signedOut"; identity: "missing"; policy: "skipped" }
+  | { kind: "action" | "view"; outcome: "denied"; identity: Person; policy: "denied" }
+  | { kind: "system"; outcome: "denied"; identity: "authenticated"; policy: "skipped" }
+  | { kind: "system"; outcome: Completed; identity: "system"; policy: "skipped" }
+  | { kind: "action" | "view"; outcome: Completed; identity: Person; policy: "allowed" | "skipped" }
+
+export type Observation = Candidate & Readonly<Access>
+
+// The same refinement applies to captured records and imported test evidence.
+export function consistentAccess(row: Candidate): row is Observation {
+  if (row.kind === "delivery" || row.kind === "wake" || row.outcome === "threw") return true
+  if (row.kind === "system") {
+    return (
+      row.policy === "skipped" &&
+      row.outcome !== "signedOut" &&
+      row.identity === (row.outcome === "denied" ? "authenticated" : "system")
+    )
+  }
+  if (row.outcome === "signedOut") return row.identity === "missing" && row.policy === "skipped"
+  if (row.identity !== "anonymous" && row.identity !== "authenticated") return false
+  if (row.outcome === "denied") return row.policy === "denied"
+  return row.policy === "allowed" || row.policy === "skipped"
+}

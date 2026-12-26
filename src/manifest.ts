@@ -100,7 +100,7 @@ export function catalogue<R, W>(
         kind: "view",
         needs: label(v.needs),
         input: describeShape(v.input),
-        may: names(v.may),
+        may: [...new Set(names(v.may))],
       })
     }
   }

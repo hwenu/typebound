@@ -45,6 +45,32 @@ function expected(op: Operation, m: Manifest) {
   return list
 }
 
+// Verify even the steps which would not earn credit. A known name in the
+// wrong module or a job that does not belong to this operation is bad evidence.
+function declared(m: Manifest, op: Extract<Operation, { kind: "action" }>, r: Attempt) {
+  const guards = m.guards.filter((g) => op.effects.includes(g.event))
+  const reactions = m.reactions.filter((x) => op.effects.includes(x.event))
+  function registered(step: Readonly<StepCounts>) {
+    if (step.kind === "rule") return op.rules.some((x) => x.reason === step.name)
+    if (step.kind === "guard")
+      return guards.some((g) => g.module === step.module && g.index === step.index && g.reason === step.name)
+    if (step.kind === "reaction")
+      return reactions.some((x) => x.module === step.module && x.index === step.index && x.event === step.name)
+    const via = step.via
+    const owner = via ? reactions.find((x) => x.module === via.module && x.index === via.index) : op
+    return (
+      owner?.effects.includes(step.name) && m.effects.some((e) => e.name === step.name && e.kind === step.kind)
+    )
+  }
+  if (!r.steps.every(registered)) return false
+  if (r.links.some((link) => !r.steps.some((s) => s.kind === "job" && s.name === link.name && s.completed)))
+    return false
+  if (r.outcome !== "refused") return true
+  return r.source === "guard"
+    ? guards.some((g) => g.reason === r.reason)
+    : op.rules.some((rule) => rule.reason === r.reason && (!r.counted || rule.countable))
+}
+
 function completed(step: Readonly<StepCounts>) {
   const list: string[] = []
   if (!step.completed || step.kind === "rule") return list
@@ -129,7 +155,7 @@ export function coverage(manifest: Manifest, snapshot: Snapshot) {
     const { op, line } = target
     if (r.kind === "view") return op.kind === "view" && add(line, failed ? [] : [r.outcome], failed)
     if (op.kind !== "action" || r.kind !== (op.needs === "system" ? "system" : "action")) return false
-    if (r.steps.some((s) => s.kind === "rule" && !op.rules.some((rule) => rule.reason === s.name))) return false
+    if (!declared(m, op, r)) return false
     if (r.truncated) issues.add("truncated")
     return add(line, behaviours(r), failed)
   }

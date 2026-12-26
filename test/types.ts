@@ -177,3 +177,19 @@ export function narrow(record: Observation) {
   record.sequence = 0
   return []
 }
+
+export function access(record: Observation) {
+  if (record.outcome === "done") {
+    // @ts-expect-error a denied action cannot also be successful
+    const blocked: Observation = { ...record, policy: "denied" }
+    // @ts-expect-error a missing identity ends the call before execution
+    const absent: Observation = { ...record, identity: "missing" }
+    return [blocked, absent]
+  }
+  if (record.kind === "system" && record.outcome === "denied") {
+    // @ts-expect-error the system gate rejects a presented identity before policy evaluation
+    const policy: Observation = { ...record, policy: "allowed" }
+    return [policy]
+  }
+  return []
+}

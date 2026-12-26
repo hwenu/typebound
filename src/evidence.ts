@@ -1,4 +1,4 @@
-import type { ActionRecord, Observation, Stage } from "./observation.js"
+import { consistentAccess, type ActionRecord, type Observation, type Stage } from "./observation.js"
 import { record } from "./schema.js"
 
 const stages = new Set<Stage>([
@@ -123,6 +123,7 @@ export function usable(r: Observation, history: boolean) {
     !count(r.sequence) ||
     !r.sequence ||
     !validKeys(r) ||
+    !consistentAccess(r) ||
     ("durationMs" in r &&
       (typeof r.durationMs !== "number" || !Number.isFinite(r.durationMs) || r.durationMs < 0)) ||
     [r.intent, r.trace, r.execution].some(

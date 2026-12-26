@@ -74,7 +74,7 @@ loans.reminder 2 sent null
 
 The first attempt simulates a lost acknowledgement after the provider accepted the reminder. The second uses the same job ID. The provider deduplicates it. A worker can run more than once. Keep provider deduplication keys for the entire retry horizon including any in-flight attempts and manual redelivery.
 
-The worker accepts the same [diagnostics](reference.md#diagnostics) as the application. Supply your recorder in process, or a sink in each worker process. The adapter derives the same diagnostic alias from its generated ID when scheduling and delivering. A real provider still receives the original ID. Old jobs need no changes. A custom queue that supplies no alias leaves the link null.
+The worker accepts the same [diagnostics](reference.md#diagnostics) as the application. Supply your recorder in process, or a sink in each worker process. The adapter derives the same diagnostic alias from its generated ID when scheduling and delivering. A real provider still receives the original ID. Old jobs need no changes. They may have no matching enqueue record. Scope the alias to its originating store and tenant. It is a short diagnostic fingerprint, so collisions are possible. Never use it to prove ownership or count unique deliveries. A custom queue that supplies no alias leaves the link null.
 
 A `wake` record means the timer fired without a carrier attempt. A `delivery` record separates carrier acceptance, the report that updates the stored job, and any retry schedule. If a report fails after the provider accepts, the provider may see a retry with the same key.
 

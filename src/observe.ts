@@ -1,4 +1,12 @@
-import type { Diagnostics, Envelope, Failure, Observer, Observation } from "./observation.js"
+import {
+  consistentAccess,
+  type Candidate,
+  type Diagnostics,
+  type Envelope,
+  type Failure,
+  type Observer,
+  type Observation,
+} from "./observation.js"
 import { freeze } from "./manifest.js"
 import { TypeboundError } from "./schema.js"
 
@@ -94,21 +102,19 @@ export function begin<C>(host: Diagnostics<C>, ctx: C, revision: string | null) 
   const sequence = ++counts.attempts
   const ids = host.correlate && safe(() => handles(host, ctx))
   const started = host.timer && synchronous(host.timer)
-  return (finish: (envelope: Envelope) => Observation) => {
+  return (finish: (envelope: Envelope) => Candidate) => {
     try {
       const ended = started !== undefined && host.timer ? synchronous(host.timer) : undefined
       const elapsed = typeof ended === "number" && typeof started === "number" ? ended - started : -1
-      publish(
-        sink,
-        finish({
-          version: 1,
-          revision,
-          sequence,
-          ...ids,
-          ...(Number.isFinite(elapsed) && elapsed >= 0 && { durationMs: elapsed }),
-        }),
-        counts,
-      )
+      const record = finish({
+        version: 1,
+        revision,
+        sequence,
+        ...ids,
+        ...(Number.isFinite(elapsed) && elapsed >= 0 && { durationMs: elapsed }),
+      })
+      if (consistentAccess(record)) publish(sink, record, counts)
+      else counts.failed++
     } catch {
       counts.failed++
     }

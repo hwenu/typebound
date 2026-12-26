@@ -37,3 +37,7 @@ export const board = compose({
 })
 
 export const manifest = board.describe({ format: "manifest", carriers: registry })
+
+export const attempts = () => capture.snapshot().records.filter((row) => row.kind === "action")
+export const links = () => attempts().flatMap((row) => row.links)
+export const inventory = () => manifest.operations.filter((operation) => operation.kind === "action")

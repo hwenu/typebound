@@ -53,7 +53,9 @@ The [execution order](host.md#inspect-a-run) explains the callback arguments. In
 
 ## Ports
 
-`Ports<Reader, Writer>` requires `who(db)` and `now(db)`. Optional functions are `may(db, question)`, `grants(db, actor)`, `enqueue(tx, job)`, and the three [history methods](host.md#add-history). Each may be asynchronous. A [policy](../README.md#decide-who-can-act) receives person, scope, permission name as `needs`, input and optional resource as `on`. Return a kind of yes or a kind of no with an `ask` list and optional `needs` and `about`.
+`Ports<Reader, Writer>` requires `who(db)` and `now(db)`. Optional functions are `may(db, question)`, `grants(db, actor)`, `enqueue(tx, job, linked?)`, and the three [history methods](host.md#add-history). Each may be asynchronous. A [policy](../README.md#decide-who-can-act) receives person, scope, permission name as `needs`, input and optional resource as `on`. Return a kind of yes or a kind of no with an `ask` list and optional `needs` and `about`.
+
+A two-argument queue remains valid. When wrapping a [Durable queue](durable.md#try-it-locally), forward the optional third argument so the adapter can report a job alias and the start of scheduling. A queue without this support leaves `job` null. Never pass the provider key, request ID or job payload as an alias.
 
 ## Entry
 
@@ -321,9 +323,13 @@ Import the runtime names from `typebound` and the recorder and reports from `typ
 
 ## Manifest
 
-`app.describe({ format: "manifest" })` returns a frozen, JSON-safe inventory. Version 1 lists modules, permissions, operations, effects, guards and reactions. It includes whether history is enabled. Each action names its access gate, ordered rules, potential effects, receipt and result. A rule with `countable: true` can record a refusal. Whether it actually does depends on the returned steps. A view lists its optional action hints. A listener's identity consists of its module, event and declaration index for this revision. [Inspect an app](../README.md#learn).
+`app.describe({ format: "manifest" })` returns a frozen, JSON-safe inventory. Version 1 lists modules, permissions, operations, effects, guards and reactions. It includes whether history is enabled. Each action names its access gate, ordered rules, potential effects, receipt and result. A rule with `countable: true` can record a refusal. Whether it actually does depends on the returned steps. A view lists its optional action hints. Effects and hints are sorted sets of possibilities. The runner executes the steps returned by the application in their original order. Repeated hints appear once in the manifest. A listener's identity consists of its module, event and declaration index for this revision. [Inspect an app](../README.md#learn).
 
 Field descriptions are arrays of `{ name, type, optional }` for flat schemas. `fields` supports string, boolean, number and bigint. Simple Convex arguments can also describe int64, bytes and null. Literal or custom parsers, computed results and arbitrary callbacks stay opaque. The revision identifies this declared structure. Matching revisions say nothing about code inside callbacks. The revision is a diagnostic label and has no security meaning.
+
+## ShapeDescription
+
+The [input](../README.md#2-declare-the-checkout), receipt or payload description from a manifest. It is either `"opaque"` or a readonly array of field names, scalar types and optional flags. Use the original parser for validation.
 
 ## Description
 
@@ -337,6 +343,32 @@ A readonly union describing one completion. Narrow `kind` first, then `outcome`.
 - `view` distinguishes `shown`, `missing`, `signedOut` and `denied`. The caller still receives the same value or `null`. Hints do not create separate view records.
 - `delivery` records a claimed job, its attempt number, carrier decision, report, retry delay and outcome. `wake` means a worker ran without reaching the carrier. A lost lease can yield a stale report. An adapter-generated job alias links recorded attempts within a deployment. A queue without this support has a `null` link.
 - All kinds can end in `threw`. Only a known `TypeboundError` code or `unknown` accompanies the failing stage. A terminal record describes handler execution. A later host rollback, internal retry or process kill can change durable state or leave a missing record.
+
+| Field | How to read it |
+| --- | --- |
+| `identity` | `skipped` before identity resolution, `missing` when an identity is required, `anonymous` on a permitted anonymous call, `authenticated` for a presented principal, `system` for an internal call without a principal, or `error` if resolution throws. A presented principal on a system call produces `denied`. |
+| `policy` | `allowed`, `denied` or `error` after checking the policy port. `skipped` covers structural gates, early exits and replays. A successful result can never carry a denial. |
+| `history` | `disabled` without history, `unchecked` before lookup, `miss` after no match, `conflict` for changed terms, `replay` for a matching entry, or `stored` after writing the decision. |
+| `source` | A refusal came from a `rule`, a `guard` or a `replay`. Check `counted` separately. A countable rule can return zero count steps. |
+| `stage` | The last point reached. Entry and access use `entry`, `input`, `identity`, `request`, `history`, `policy` and `context`. Views add `show` and `hints`. Actions add `reads`, `rule`, `plan`, `guard`, `write`, `enqueue`, `schedule`, `receipt`, `file`, `reaction`, `record` and `result`. |
+| Worker | A wake at `clock`, `claim`, `lookup` or `schedule` can be `early`, `skipped` or `gaveUp`. A delivery reaches `carrier`, `report` or `schedule`. The carrier answers `done` or `retry`. A report can be `done`, `already`, `stale` or `rejected`. Either step can be `failed`, and a carrier failure leaves the report `skipped`. |
+| Delivery outcome | `waiting` carries the requested delay in `waitMs`. `sent` and `gaveUp` are terminal. `stale` means the attempt no longer owned its lease. `rejected` means the report did not confirm a compatible result. `threw` preserves the last known stage, including a scheduling failure after the report succeeded. |
+
+## Stage
+
+The union of operation stages in the [observation table](#observation). A [replayed action](../README.md#inspect-a-retry) can finish at `result` after loading fresh presentation data. Check `history` to recognize the replay.
+
+## StepCounts
+
+Each [action](../README.md#2-declare-the-checkout) step records a kind, a declared name and counts for `attempted`, `completed` and `failed`. A rule or guard adds `matched`. Guards and reactions include their module and index. Effects proposed by a reaction include its origin in `via`. Published steps are readonly.
+
+## JobLink
+
+A [queued job](../README.md#make-retries-durable) appears in `links` as `{ name, job }`. The name is the job declaration. The alias `job` is a string or null. Match it with a delivery observation in the same store.
+
+## DiagnosticFailure
+
+A [thrown failure](../README.md#handle-errors) appears as `{ outcome: "threw", error }`. The error field contains a [library code](#typebounderror) or `"unknown"`. The original exception propagates to the host.
 
 ## Observer
 
@@ -368,7 +400,7 @@ Type-only name used in inferred declarations for a [bound operation](../README.m
 
 The denominator includes structurally possible answers, declared refusal codes, countable refusals, available replay paths, both guard branches, actions' effects, reactions, their effects and the delivery outcomes sent, waiting and gaveUp. The history flag and access gate determine whether an answer applies. A declared outcome can still be unreachable in a particular application. Explain it in the test plan. Failed invocations count as failures. A replay does not exercise the original effects. Job attempts and action attempts are separate rows.
 
-`evidence: "complete"` means the supplied snapshot passed consistency checks. The hit count may still be below the total. Dropped, sampled, truncated, unknown or discontinuous records mark evidence incomplete. A different revision raises a schema error. Use a single recorder per comparison. Sequences cannot reveal missing records before the first item or after the last. Verify actual state, authorization changes, rollback and other multi-call stories independently.
+`evidence: "complete"` means the supplied snapshot passed consistency checks. The hit count may still be below the total. Dropped, sampled, truncated, unknown or discontinuous records mark evidence incomplete. Contradictory access outcomes, unknown links and steps attributed to the wrong listener receive no credit. A different revision raises a schema error. Use a single recorder per comparison. Sequences cannot reveal missing records before the first item or after the last. Verify actual state, authorization changes, rollback and other multi-call stories independently.
 
 ## compare
 

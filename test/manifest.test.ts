@@ -102,3 +102,14 @@ test("a manifest observes installed declarations and preserves semantic ordering
     ["unavailable", "closed"],
   )
 })
+
+test("repeated permission hints remain readable in both formats", async () => {
+  const { coverage } = await import("typebound/testing")
+  const summary = view({ name: "summary", needs: "anyone", input: book, show: fail, may: [reserve, reserve] })
+  const installed = compose({ modules: [{ ...loans, views: [summary] }], permissions: [hold], ports })
+  const manifest = installed.describe({ format: "manifest" })
+  const listing = manifest.operations.find((o) => o.kind === "view")
+  assert.deepEqual(listing?.may, ["books.reserve"])
+  assert.deepEqual(installed.describe()[0]?.views[0]?.may, ["books.reserve", "books.reserve"])
+  assert.equal(coverage(manifest, { records: [], dropped: 0 }).evidence, "complete")
+})

@@ -1,4 +1,4 @@
-export { fields, TypeboundError, type Schema } from "./schema.js"
+export { fields, TypeboundError, type Schema, type ShapeDescription } from "./schema.js"
 export { event, job, permission, save } from "./effects.js"
 import { actions } from "./action.js"
 import { views } from "./view.js"
@@ -42,5 +42,13 @@ export type { Manifest, Description } from "./manifest.js"
 export type { Attempt } from "./attempt.js"
 export type { Runtime } from "./runtime.js"
 
-export type { Observation, Observer, Diagnostics } from "./observation.js"
+export type {
+  Observation,
+  Observer,
+  Diagnostics,
+  Stage,
+  StepCounts,
+  Link as JobLink,
+  Failure as DiagnosticFailure,
+} from "./observation.js"
 export { observerStats } from "./observe.js"

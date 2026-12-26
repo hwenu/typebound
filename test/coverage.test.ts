@@ -135,6 +135,29 @@ test("invalid wire observations cannot claim a success", async () => {
     { carrier: "done" },
     { steps: [{ kind: "rule", name: "SECRET", attempted: 1, completed: 1, failed: 0, matched: 0 }] },
     { policy: "SECRET" },
+    { policy: "denied" },
+    { identity: "missing" },
+    { identity: "system" },
+    { links: [{ name: "SECRET", job: null }] },
+    {
+      steps: [
+        {
+          kind: "guard",
+          name: "held",
+          module: "SECRET",
+          index: 0,
+          attempted: 1,
+          completed: 1,
+          failed: 0,
+          matched: 0,
+        },
+      ],
+    },
+    {
+      steps: [
+        { kind: "reaction", name: "SECRET", module: "alerts", index: 0, attempted: 1, completed: 1, failed: 0 },
+      ],
+    },
     { steps: [{ kind: "event", name: "loan", completed: 1, attempted: 0, failed: 0 }] },
     { links: [{ job: "SECRET", name: "mail" }] },
     { payload: "SECRET" },
