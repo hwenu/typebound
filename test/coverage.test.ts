@@ -127,6 +127,13 @@ test("invalid wire observations cannot claim a success", async () => {
   assert(first?.kind === "action" && first.outcome === "done")
   for (const edit of [
     { history: "replay" },
+    { durationMs: -1 },
+    { trace: "SECRET" },
+    { kind: "wake", name: null, job: null, outcome: "skipped", stage: "SECRET" },
+    { steps: [{ kind: "event", name: "loan", completed: 1, attempted: 1, failed: 0, payload: "SECRET" }] },
+    { links: [{ name: "mail", job: null, payload: "SECRET" }] },
+    { carrier: "done" },
+    { steps: [{ kind: "rule", name: "SECRET", attempted: 1, completed: 1, failed: 0, matched: 0 }] },
     { policy: "SECRET" },
     { steps: [{ kind: "event", name: "loan", completed: 1, attempted: 0, failed: 0 }] },
     { links: [{ job: "SECRET", name: "mail" }] },

@@ -67,8 +67,20 @@ export function failure(error: unknown): Failure {
 function handle(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{32}$/.test(value)
 }
+// Metadata callbacks are synchronous. A JavaScript host can accidentally
+// return a promise even when the TypeScript contract forbids it.
+function synchronous<T>(read: () => T) {
+  return safe(() => {
+    const value = read()
+    if (value && (typeof value === "object" || typeof value === "function") && "then" in value) {
+      void Promise.resolve(value).catch(() => {})
+      return undefined
+    }
+    return value
+  })
+}
 function handles<C>(host: Diagnostics<C>, ctx: C) {
-  const { trace, intent, execution } = host.correlate?.(ctx) ?? {}
+  const { trace, intent, execution } = synchronous(() => host.correlate?.(ctx)) ?? {}
   return {
     ...(handle(trace) && { trace }),
     ...(handle(intent) && { intent }),
@@ -81,10 +93,10 @@ export function begin<C>(host: Diagnostics<C>, ctx: C, revision: string | null) 
   const counts = stats(sink)
   const sequence = ++counts.attempts
   const ids = host.correlate && safe(() => handles(host, ctx))
-  const started = host.timer && safe(host.timer)
+  const started = host.timer && synchronous(host.timer)
   return (finish: (envelope: Envelope) => Observation) => {
     try {
-      const ended = started !== undefined && host.timer ? safe(host.timer) : undefined
+      const ended = started !== undefined && host.timer ? synchronous(host.timer) : undefined
       const elapsed = typeof ended === "number" && typeof started === "number" ? ended - started : -1
       publish(
         sink,

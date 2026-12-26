@@ -24,11 +24,20 @@ const stages = new Set<Stage>([
   "show",
   "hints",
 ])
-const keys = new Set(
-  "version revision sequence durationMs trace intent execution kind module name needs identity policy history stage outcome error steps links truncated source reason counted job attempt carrier report waitMs".split(
-    " ",
-  ),
-)
+function only(value: object, allowed: string) {
+  const keys = allowed.split(" ")
+  return Object.keys(value).every((k) => keys.includes(k))
+}
+function validKeys(r: Observation) {
+  const base =
+    "version revision sequence durationMs trace intent execution kind name stage outcome" +
+    (r.outcome === "threw" ? " error" : "")
+  if (r.kind === "wake") return only(r, base + " job")
+  if (r.kind === "delivery") return only(r, base + " job attempt carrier report waitMs")
+  const op = base + " module needs identity policy"
+  if (r.kind === "view") return only(r, op)
+  return only(r, op + " history steps links truncated" + (r.outcome === "refused" ? " source reason counted" : ""))
+}
 function link(value: unknown) {
   return value === null || (typeof value === "string" && /^j-[a-z0-9]{1,7}-[a-z0-9]{1,7}$/.test(value))
 }
@@ -47,11 +56,23 @@ function step(value: unknown) {
     return false
   if (value.kind === "guard" || value.kind === "rule")
     if (!count(value.matched) || value.matched > value.completed) return false
+  const base = "kind name attempted completed failed"
   if (value.kind === "guard" || value.kind === "reaction")
-    return typeof value.module === "string" && count(value.index)
-  if (value.kind === "rule") return true
+    return (
+      typeof value.module === "string" &&
+      count(value.index) &&
+      only(value, base + " module index" + (value.kind === "guard" ? " matched" : ""))
+    )
+  if (value.kind === "rule") return only(value, base + " matched")
   if (value.kind !== "write" && value.kind !== "event" && value.kind !== "job") return false
-  return !("via" in value) || (record(value.via) && typeof value.via.module === "string" && count(value.via.index))
+  return (
+    only(value, base + " via") &&
+    (!("via" in value) ||
+      (record(value.via) &&
+        only(value.via, "module index") &&
+        typeof value.via.module === "string" &&
+        count(value.via.index)))
+  )
 }
 function decision(r: ActionRecord, history: boolean) {
   if (
@@ -65,7 +86,7 @@ function decision(r: ActionRecord, history: boolean) {
     r.steps.length > 32 ||
     r.links.length > 32 ||
     !r.steps.every(step) ||
-    !r.links.every((l) => record(l) && typeof l.name === "string" && link(l.job))
+    !r.links.every((l) => record(l) && only(l, "name job") && typeof l.name === "string" && link(l.job))
   )
     return false
   const empty = !r.steps.length && !r.links.length && !r.truncated
@@ -87,7 +108,7 @@ function decision(r: ActionRecord, history: boolean) {
         r.history === (history ? (r.counted ? "stored" : "miss") : "disabled")
       )
     case "threw":
-      return true
+      return ["unchecked", "disabled", "miss", "stored", "replay", "conflict"].includes(r.history)
     default:
       return false
   }
@@ -101,7 +122,12 @@ export function usable(r: Observation, history: boolean) {
     !r.revision ||
     !count(r.sequence) ||
     !r.sequence ||
-    Object.keys(r).some((k) => !keys.has(k))
+    !validKeys(r) ||
+    ("durationMs" in r &&
+      (typeof r.durationMs !== "number" || !Number.isFinite(r.durationMs) || r.durationMs < 0)) ||
+    [r.intent, r.trace, r.execution].some(
+      (id) => id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id)),
+    )
   )
     return false
   if (
@@ -109,10 +135,24 @@ export function usable(r: Observation, history: boolean) {
     !["unknown", "composition", "plan", "transition", "schema", "receipt", "request"].includes(r.error)
   )
     return false
-  if (r.kind === "wake") return link(r.job) && ["early", "gaveUp", "skipped", "threw"].includes(r.outcome)
+  if (r.kind === "wake")
+    return (
+      r.name === null &&
+      ["clock", "claim", "lookup", "schedule"].includes(r.stage) &&
+      link(r.job) &&
+      ["early", "gaveUp", "skipped", "threw"].includes(r.outcome)
+    )
   if (r.kind === "delivery") {
     if (!count(r.attempt) || !r.attempt || !link(r.job)) return false
-    if (r.outcome === "threw") return true
+    if (r.outcome === "threw")
+      return (
+        ["carrier", "report", "schedule"].includes(r.stage) &&
+        ["done", "retry", "failed"].includes(r.carrier) &&
+        ["done", "already", "stale", "rejected", "failed", "skipped"].includes(r.report) &&
+        (r.waitMs === null || count(r.waitMs))
+      )
+    if (r.stage !== "report" && !(r.stage === "schedule" && r.outcome === "waiting")) return false
+    if (r.carrier !== "done" && r.carrier !== "retry") return false
     if (r.outcome === "stale" || r.outcome === "rejected") return r.report === r.outcome
     if (r.report !== "done" && r.report !== "already") return false
     if (r.outcome === "waiting") return r.carrier === "retry" && count(r.waitMs) && r.waitMs > 0
@@ -127,5 +167,7 @@ export function usable(r: Observation, history: boolean) {
     !["skipped", "authenticated", "anonymous", "system", "missing", "error"].includes(r.identity)
   )
     return false
-  return r.kind === "view" || decision(r, history)
+  return r.kind === "view"
+    ? ["shown", "missing", "denied", "signedOut", "threw"].includes(r.outcome)
+    : (r.kind === "action" || r.kind === "system") && decision(r, history)
 }

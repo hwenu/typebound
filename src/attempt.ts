@@ -87,13 +87,16 @@ export class Attempt {
     this.stage = stage
   }
   identified(base: { person: string } | null) {
-    this.identity = !base
-      ? "missing"
-      : this.kind === "system"
-        ? "system"
-        : base.person
-          ? "authenticated"
-          : "anonymous"
+    this.identity =
+      this.kind === "system"
+        ? base
+          ? "system"
+          : "authenticated"
+        : !base
+          ? "missing"
+          : base.person
+            ? "authenticated"
+            : "anonymous"
     if (!base) this.viewOutcome = "signedOut"
   }
   authorized(allowed: boolean, checked: boolean) {

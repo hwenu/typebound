@@ -129,6 +129,7 @@ export function coverage(manifest: Manifest, snapshot: Snapshot) {
     const { op, line } = target
     if (r.kind === "view") return op.kind === "view" && add(line, failed ? [] : [r.outcome], failed)
     if (op.kind !== "action" || r.kind !== (op.needs === "system" ? "system" : "action")) return false
+    if (r.steps.some((s) => s.kind === "rule" && !op.rules.some((rule) => rule.reason === s.name))) return false
     if (r.truncated) issues.add("truncated")
     return add(line, behaviours(r), failed)
   }

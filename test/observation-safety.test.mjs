@@ -364,3 +364,23 @@ test("reusing a reaction declaration in two modules preserves both origins", asy
     ["desk", "shelf"],
   )
 })
+
+test("async diagnostic metadata is discarded without leaking a rejection", async () => {
+  const tape = memoryObserver()
+  const item = view({ name: "desk.view", needs: "anyone", input: fields({}), show: () => ({ ok: true }) })
+  const invalid = async () => {
+    throw Error("SECRET")
+  }
+  const app = compose({
+    modules: [{ name: "desk", views: [item] }],
+    ports: { who: () => null, now: () => 1 },
+    observe: tape.observe,
+    timer: invalid,
+    correlate: invalid,
+  })
+  assert.deepEqual(await app.look(item, {}, { input: {} }), { ok: true })
+  await new Promise((resolve) => setImmediate(resolve))
+  const [row] = tape.snapshot().records
+  assert.equal(row.durationMs, undefined)
+  assert(!JSON.stringify(row).includes("SECRET"))
+})

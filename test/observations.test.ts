@@ -208,6 +208,12 @@ test("refusals, vetoes, replay, system identity, and thrown validation errors st
   assert(replay?.kind === "action")
   assert.deepEqual(replay.steps, [])
   assert.equal(replay.policy, "skipped")
+  const rejectedSystem = records[5]
+  assert(
+    rejectedSystem?.kind === "system" &&
+      rejectedSystem.identity === "authenticated" &&
+      rejectedSystem.policy === "skipped",
+  )
   const sys = records[7]
   assert(sys?.kind === "system" && sys.identity === "system" && sys.policy === "skipped")
   const thrown = records[8]
