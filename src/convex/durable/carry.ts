@@ -1,35 +1,52 @@
 import type { FunctionReturnType } from "convex/server"
 import type { CarryCtx, Carrying } from "./types.js"
+import { delivery } from "../../durable/observe.js"
 import { MAX_BACKOFF_MS } from "../../durable/index.js"
 /** Claims one errand, dispatches to `deps.carriers[kind]`, reports outcome, and schedules retry if still waiting. */
 export async function carry(ctx: CarryCtx, deps: Carrying, id: string, force = false): Promise<void> {
-  const now = await deps.clock.now(ctx)
-  const claimed = await ctx.runMutation(deps.component.errands.claim, { id, now, force })
-  if (!claimed) {
-    // Guard against timer jitter waking `again` slightly before `errand.at`: reschedule instead of dropping.
-    const pending = await ctx.runQuery(deps.component.errands.get, { id })
-    if (pending && pending.state === "waiting" && pending.at > now) {
-      await ctx.scheduler.runAfter(Math.min(pending.at - now, MAX_BACKOFF_MS) + 10, deps.again, { id })
+  const attempt = delivery(deps, ctx, deps.carriers, "convex", id)
+  try {
+    const now = await deps.clock.now(ctx)
+    attempt?.claim()
+    const claimed = await ctx.runMutation(deps.component.errands.claim, { id, now, force })
+    if (!claimed) {
+      // Guard against timer jitter waking `again` slightly before `errand.at`: reschedule instead of dropping.
+      attempt?.lookup()
+      const pending = await ctx.runQuery(deps.component.errands.get, { id })
+      if (pending && pending.state === "waiting" && pending.at > now) {
+        attempt?.early()
+        await ctx.scheduler.runAfter(Math.min(pending.at - now, MAX_BACKOFF_MS) + 10, deps.again, { id })
+        attempt?.skipped("early")
+      } else attempt?.skipped(!pending ? undefined : pending.state === "gaveUp" ? "gaveUp" : "skipped")
+      return
     }
-    return
-  }
-  const outcome = await deps.carriers.deliver(ctx, claimed.kind, {
-    id,
-    payload: claimed.payload,
-    attempt: claimed.attempt,
-  })
-  const sent = outcome === "done"
-  const answer = await ctx.runMutation(deps.report, {
-    request: `${id}:${claimed.attempt}`,
-    input: { errand: id, sent, attempt: claimed.attempt },
-  })
-  if (
-    !sent &&
-    (answer.kind === "done" || answer.kind === "already") &&
-    answer.state === "waiting" &&
-    answer.waitMs != null
-  ) {
-    await ctx.scheduler.runAfter(answer.waitMs, deps.again, { id })
+    attempt?.start(claimed.kind, claimed.attempt)
+    const outcome = await deps.carriers.deliver(ctx, claimed.kind, {
+      id,
+      payload: claimed.payload,
+      attempt: claimed.attempt,
+    })
+    attempt?.delivered(outcome)
+    const sent = outcome === "done"
+    const answer = await ctx.runMutation(deps.report, {
+      request: `${id}:${claimed.attempt}`,
+      input: { errand: id, sent, attempt: claimed.attempt },
+    })
+    if (
+      !sent &&
+      (answer.kind === "done" || answer.kind === "already") &&
+      answer.state === "waiting" &&
+      answer.waitMs != null
+    ) {
+      attempt?.scheduling(answer.kind, answer.waitMs)
+      await ctx.scheduler.runAfter(answer.waitMs, deps.again, { id })
+    }
+    if (answer.kind === "done" || answer.kind === "already") attempt?.finish(answer, answer.kind)
+    else
+      attempt?.finish(null, answer.kind === "refused" && answer.because === "alreadyEnded" ? "stale" : "rejected")
+  } catch (error) {
+    attempt?.failed(error)
+    throw error
   }
 }
 

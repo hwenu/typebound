@@ -1,4 +1,7 @@
+import { revisions } from "./correlation.js"
 import { catalogue, withCarriers, type Description, type Manifest } from "./manifest.js"
+import { attempts } from "./attempt.js"
+import type { Diagnostics } from "./observation.js"
 import type { Action } from "./action.js"
 import { isGate, type Effect, type Key } from "./effects.js"
 import {
@@ -76,7 +79,7 @@ type Configuration<
   M extends readonly Module<R, W>[],
   P extends readonly Key<"permission">[],
   Host extends Ports<R, W>,
-> = {
+> = Diagnostics<R> & {
   modules: M
   permissions?: P
   ports: Host & Ports<R, W>
@@ -131,7 +134,7 @@ export type Application<R, W extends R, M extends readonly Module<R, W>[], H ext
   typeof assemble<R, W, M, H>
 >
 function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends boolean>(
-  config: {
+  config: Diagnostics<R> & {
     modules: M
     ports: Ports<R, W>
     permissions?: readonly Key<"permission">[]
@@ -195,6 +198,24 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
     codes.set(op, new Set(reasons))
   }
 
+  let manifest: Manifest | undefined
+  function inventoryDescription() {
+    return (manifest ??= catalogue(modules, [...permissions.keys()], effects, tracksRequests))
+  }
+  revisions.set(inventory, () => inventoryDescription().revision)
+  const start =
+    config.observe &&
+    attempts<R, W>(
+      {
+        observe: config.observe,
+        ...(config.timer && { timer: config.timer }),
+        ...(config.correlate && { correlate: config.correlate }),
+      },
+      modules,
+      effects,
+      tracksRequests,
+      inventoryDescription().revision,
+    )
   type Registered = { name: All<M>["name"] }
   function declared<A extends Operation>(op: A, code: string): code is Reasons<A, M> {
     return codes.get(op)?.has(code) === true
@@ -205,12 +226,22 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
     call: Call<NoInfer<I>>,
     system: boolean,
   ): Promise<Answer<O, Reasons<A, M>>> {
-    installed(op)
-    const answer = await op.invoke(tx, env, call, system)
-    if (answer.kind !== "refused") return answer
-    const { because } = answer
-    if (!declared(op, because)) throw new TypeboundError("receipt", "Unknown refusal for " + op.name)
-    return { ...answer, because }
+    const attempt = start?.(system ? "system" : "action", op, tx)
+    try {
+      installed(op)
+      const answer = await op.invoke(tx, attempt ? { ...env, attempt } : env, call, system)
+      if (answer.kind !== "refused") {
+        attempt?.answer(answer)
+        return answer
+      }
+      const { because } = answer
+      if (!declared(op, because)) throw new TypeboundError("receipt", "Unknown refusal for " + op.name)
+      attempt?.answer(answer)
+      return { ...answer, because }
+    } catch (error) {
+      attempt?.failed(error)
+      throw error
+    }
   }
   function run<A extends Operation & Registered & Public, I extends Data, O extends Data>(
     op: A & Pick<Action<R, W, I, O>, "invoke">,
@@ -231,8 +262,25 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
     db: R,
     call: Omit<Call<NoInfer<I>>, "request">,
   ) {
-    installed(view)
-    return view.inspect(db, ports, call, testing)
+    const attempt = start?.("view", view, db)
+    try {
+      installed(view)
+      const result = view.inspect(db, ports, call, testing, attempt)
+      if (!attempt) return result
+      return result.then(
+        (value) => {
+          attempt.view()
+          return value
+        },
+        (error) => {
+          attempt.failed(error)
+          throw error
+        },
+      )
+    } catch (error) {
+      attempt?.failed(error)
+      throw error
+    }
   }
   function summary() {
     return modules.map((m) => ({
@@ -248,13 +296,11 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
       reactions: (m.reactions ?? []).map((r) => ({ event: r.event.name, effects: r.effects.map((e) => e.name) })),
     }))
   }
-  let manifest: Manifest | undefined
   function describe(options: Description): Manifest
   function describe(): ReturnType<typeof summary>
   function describe(options?: Description) {
     if (!options) return summary()
-    manifest ??= catalogue(modules, [...permissions.keys()], effects, tracksRequests)
-    return withCarriers(manifest, options, effects)
+    return withCarriers(inventoryDescription(), options, effects)
   }
   return Object.freeze({ run, system, look, describe, tracksRequests, modules: inventory })
 }

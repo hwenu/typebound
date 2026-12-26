@@ -245,11 +245,10 @@ const ask = write("desk.ask", (tx, id: string) => {
   tx.data.pending.push(id)
   return { review: true }
 })
-const book = fields({ id: "string" })
 const order = action({
   name: "desk.request",
   needs: borrow,
-  input: book,
+  input: fields({ id: "string" }),
   reads: (tx) => tx.data.reserved.length,
   refuse: [],
   effects: [reserve, ask],
@@ -275,7 +274,7 @@ export function openDesk() {
   function toolsFor(request: string) {
     return {
       requestBook: (raw: unknown) => desk.transaction((tx) =>
-        app.run(order, tx, { scope: "east", request, input: book.parse(raw) }),
+        app.run(order, tx, { scope: "east", request, input: order.input.parse(raw) }),
       ),
     }
   }

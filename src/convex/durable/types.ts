@@ -1,3 +1,4 @@
+import type { Diagnostics } from "../../observation.js"
 import type { ApiFromModules, FunctionReference, GenericActionCtx, GenericDataModel } from "convex/server"
 import type { Carriers, DeliveryResult } from "../../durable/index.js"
 import type { Answer } from "../../host.js"
@@ -15,7 +16,7 @@ export type DurableComponent<Name extends string | undefined = string | undefine
   [F in keyof Api]: { [K in keyof Api[F]]: Mounted<Api[F][K], Name> }
 }
 export type CarryCtx = Pick<GenericActionCtx<GenericDataModel>, "runQuery" | "runMutation" | "scheduler">
-export type Carrying = {
+export type Carrying = Diagnostics<CarryCtx> & {
   component: DurableComponent
   carriers: Carriers<CarryCtx>
   clock: { now: (ctx: Pick<CarryCtx, "runQuery">) => number | Promise<number> }

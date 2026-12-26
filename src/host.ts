@@ -36,7 +36,11 @@ export type Ports<R, W extends R> = {
     find: (db: R, id: Id) => Awaitable<Entry | null>
     add: (tx: W, entry: Id & Entry) => Awaitable<void>
   }
-  enqueue?: (tx: W, job: { name: string; payload: Data; now: number }) => Awaitable<void>
+  enqueue?: (
+    tx: W,
+    job: { name: string; payload: Data; now: number },
+    linked?: (alias: string, scheduling?: boolean) => void,
+  ) => Awaitable<void>
 }
 /** Keep the installed methods stable without freezing a host's mutable data. */
 export function connect<R, W extends R>(host: Ports<R, W>): Ports<R, W> {
@@ -73,13 +77,13 @@ export function connect<R, W extends R>(host: Ports<R, W>): Ports<R, W> {
 
 export type Probe = { omit?: readonly string[]; afterStep?: (request: string) => void }
 export type Call<I> = { input: I; scope?: string | undefined; request?: string }
-export type Header = {
+export type Header<I extends Data = Data> = {
   readonly name: string
   readonly needs: Access
-  readonly input: Schema<Data>
+  readonly input: Schema<I>
   readonly resource: (input: Data) => string | undefined
 }
-export type Operation = Header & {
+export type Operation<I extends Data = Data> = Header<I> & {
   readonly kind: "action"
   readonly effects: readonly Effect[]
   readonly reasons: readonly string[]

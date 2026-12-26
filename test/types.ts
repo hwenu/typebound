@@ -138,3 +138,42 @@ worker(parcel, (_ctx, { payload }) => {
 worker(parcel, (_ctx, { payload }: { payload: { weight: string } }) => "done")
 // @ts-expect-error invalid delivery outcome
 worker(parcel, () => "ignored")
+
+import type { Observation, Observer, Manifest } from "typebound"
+import { memoryObserver } from "typebound/testing"
+
+const inventory: Manifest = app.describe({ format: "manifest" })
+const unchanged: string | undefined = app.describe()[0]?.module
+const tape = memoryObserver({ limit: 5 })
+const observed = compose({ modules: [loans], permissions: [borrow], ports, observe: tape.observe })
+export const readFromTool = (value: unknown) =>
+  observed.run(checkout, store, { input: checkout.input.parse(value) })
+export const originalModule = unchanged
+// @ts-expect-error the manifest does not accept handwritten operations
+inventory.operations.push(checkout)
+// @ts-expect-error alternate formats cannot select an unimplemented API
+app.describe({ format: "json" })
+// @ts-expect-error arbitrary raw tool input has to be parsed before dispatch
+export const unsafeTool = (input: unknown) => observed.run(checkout, store, { input })
+// @ts-expect-error an observer cannot be limited to only the successful records
+export const successOnly: Observer = (_record: Extract<Observation, { outcome: "done" }>) => {}
+export function narrow(record: Observation) {
+  if (record.kind === "view") {
+    // @ts-expect-error view results never have receipt history
+    return record.history
+  }
+  if (record.outcome === "already") {
+    // @ts-expect-error a replay has no new business writes
+    const replay: Observation = { ...record, history: "stored" }
+    // @ts-expect-error a replay cannot carry queued jobs
+    const jobs: Observation = { ...record, links: [{ name: "send", job: null }] }
+    return [replay, jobs]
+  }
+  if (record.outcome === "threw") {
+    // @ts-expect-error errors do not export exception messages
+    return record.message
+  }
+  // @ts-expect-error a caller may not mutate a captured record
+  record.sequence = 0
+  return []
+}

@@ -314,3 +314,50 @@ The effects and handler of an [event listener](../README.md#3-add-a-second-modul
 ## Runtime
 
 The execution context for an [installed module](../README.md#4-assemble-the-app-and-try-both-outcomes). Composition supplies the host ports, guards, reactions and optional probes.
+
+# Inspection and observations
+
+Import the runtime names from `typebound` and the recorder and reports from `typebound/testing`. All names here describe installed operations. The inventory can reveal internal system actions. Keep it on the host.
+
+## Manifest
+
+`app.describe({ format: "manifest" })` returns a frozen, JSON-safe inventory. Version 1 lists modules, permissions, operations, effects, guards and reactions. It includes whether history is enabled. Each action names its access gate, ordered rules, potential effects, receipt and result. A rule with `countable: true` can record a refusal. Whether it actually does depends on the returned steps. A view lists its optional action hints. A listener's identity consists of its module, event and declaration index for this revision. [Inspect an app](../README.md#learn).
+
+Field descriptions are arrays of `{ name, type, optional }` for flat schemas. `fields` supports string, boolean, number and bigint. Simple Convex arguments can also describe int64, bytes and null. Literal or custom parsers, computed results and arbitrary callbacks stay opaque. The revision identifies this declared structure. Matching revisions say nothing about code inside callbacks. The revision is a diagnostic label and has no security meaning.
+
+## Description
+
+The options for [inspection](../README.md#learn). Pass `{ format: "manifest", carriers }` with a registry from `carriersFor` to include matching bound job names. Without a binding the list is `null`. Binding details do not change the declaration revision. `app.describe()` retains the original module summary.
+
+## Observation
+
+A readonly union describing one completion. Narrow `kind` first, then `outcome`. All records carry version 1, a per-sink sequence allocated at entry, an inventory revision when known, and optional duration and correlation handles. An unknown operation name is `null`. The record excludes raw identifiers, inputs, responses, exception messages and credentials. [Read a replay](../README.md#retry-a-request).
+
+- `action` and `system` preserve answer kinds. Inspect `identity`, `policy`, `history`, `stage` and, on refusal, `reason`, `source` and `counted`. A counted replay is still `refused`. Steps aggregate attempts, completions, failures and matches by declaration. An event proposed before a guard can have zero completions. Each record retains up to 32 distinct step rows and 32 job links. `truncated` counts omitted items.
+- `view` distinguishes `shown`, `missing`, `signedOut` and `denied`. The caller still receives the same value or `null`. Hints do not create separate view records.
+- `delivery` records a claimed job, its attempt number, carrier decision, report, retry delay and outcome. `wake` means a worker ran without reaching the carrier. A lost lease can yield a stale report. An adapter-generated job alias links recorded attempts within a deployment. A queue without this support has a `null` link.
+- All kinds can end in `threw`. Only a known `TypeboundError` code or `unknown` accompanies the failing stage. A terminal record describes handler execution. A later host rollback, internal retry or process kill can change durable state or leave a missing record.
+
+## Observer
+
+A function receiving one [Observation](#observation). Set `observe` on composition and separately on any independently running worker. Use a fast local sink. Do not rely on return values or export across the network inside a transaction. A throw or rejection is isolated. A synchronously blocking function can still block its JS thread. [Host setup](../README.md#4-assemble-the-app-and-try-both-outcomes).
+
+## Diagnostics
+
+`Diagnostics<Context>` groups the optional `observe`, `timer` and `correlate` settings. The timer supplies monotonic milliseconds separately from the business clock. A trusted host may supply `trace`, `intent` and `execution` as opaque 32-character lowercase hexadecimal handles via `correlate(context)`. Invalid values are omitted. Generate handles independently of personal data and credentials. Keep intent stable across legitimate retries and allocate a fresh execution handle per attempt. A sequence is local to a sink. [Retry identity](../README.md#retry-a-request).
+
+## observerStats
+
+`observerStats(observe)` snapshots attempts, failures, drops and pending responses for one [observer](../README.md#learn). Each sink accepts at most 16 outstanding asynchronous responses. Further records are dropped until capacity returns. Recorder capacity is separate.
+
+## memoryObserver
+
+`memoryObserver({ limit })` from `typebound/testing` retains the first `limit` records. The default is 1,024. Zero counts all records as drops. Invalid limits throw a request error. Pass `recorder.observe` to composition, call `snapshot()` for a detached snapshot or `reset()` to clear stored records and drops. [Try an in-memory host](../README.md#give-an-agent-one-tool).
+
+## Snapshot
+
+The readonly `{ records, dropped }` returned by `memoryObserver`. Mark a sampled collection with `sampled: true`. A reset does not mutate previous snapshots or rewind the observer's sequence. [In-memory example](../README.md#give-an-agent-one-tool).
+
+## Attempt
+
+Type-only name used in inferred declarations for a [bound operation](../README.md#4-assemble-the-app-and-try-both-outcomes). Let the runner manage it. Applications consume [Observation](#observation).

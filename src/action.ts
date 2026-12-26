@@ -23,7 +23,7 @@ type Spec<R, W, I extends Data, F, C extends string, E extends readonly Effect[]
   file?: (given: Given<I> & { receipt: T }) => string
 }
 
-export type Action<R, W extends R, I extends Data, O extends Data> = Operation & {
+export type Action<R, W extends R, I extends Data, O extends Data> = Operation<I> & {
   invoke: (tx: W, env: Runtime<R, W>, call: Call<I>, system: boolean) => Promise<Answer<O, string>>
 }
 
@@ -78,7 +78,7 @@ export function actions<R, W extends R>() {
     spec = { ...spec }
     named(spec.name)
     const rules = spec.refuse.map(([code, applies, count]) => ({ code, applies, count }))
-    const metadata: Operation = {
+    const metadata: Operation<I> = {
       kind: "action",
       name: spec.name,
       needs: spec.needs,
@@ -95,11 +95,14 @@ export function actions<R, W extends R>() {
     const program: Program<R, W, I, T, T | O> = {
       ...metadata,
       parse: (raw) => spec.input.parse(raw),
-      async prepare(db, given, omit) {
+      async prepare(db, given, omit, attempt) {
+        attempt?.at("reads")
         const all = { ...given, facts: await spec.reads(db, given) }
         for (const { code, applies, count } of rules) {
           if (omit(code)) continue
+          attempt?.rule(code)
           const answer = applies(all)
+          attempt?.complete(!!answer)
           if (answer)
             return {
               blocked: true,
@@ -107,6 +110,7 @@ export function actions<R, W extends R>() {
               count: count?.(all) ?? [],
             }
         }
+        attempt?.at("plan")
         return { blocked: false, steps: spec.change(all) }
       },
       file: (given, receipt) => spec.file?.({ ...given, receipt }) ?? given.actor.scope,

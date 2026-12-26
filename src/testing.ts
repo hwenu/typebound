@@ -7,11 +7,15 @@ import {
   type Carriers,
   hashTerms,
 } from "./durable/index.js"
+import type { Diagnostics } from "./observation.js"
+import { delivery } from "./durable/observe.js"
+import { jobLink } from "./correlation.js"
 import { timestamp } from "./durable/delivery.js"
 import type { Awaitable } from "./effects.js"
 import type { Entry, Ports } from "./host.js"
 import { TypeboundError } from "./schema.js"
 
+let storeNumber = 0
 export type MemoryTx<S> = { data: S }
 type Job = DeliveryState & { id: string; kind: string; payload?: unknown }
 type Line = Entry & { person: string; request: string }
@@ -19,6 +23,7 @@ type State<S> = { data: S; history: Line[]; jobs: Job[] }
 
 /** A serial, copy-on-commit reference for contract tests with structured-cloneable data. */
 export function memory<S>(initial: S, options?: RetryPolicy) {
+  const store = "memory-" + ++storeNumber
   const policy = options && retryPolicy(options)
   type Tx = MemoryTx<S>
   let state: State<S> = { data: structuredClone(initial), history: [], jobs: [] }
@@ -62,10 +67,11 @@ export function memory<S>(initial: S, options?: RetryPolicy) {
         read(tx).history.push(structuredClone(line))
       },
     },
-    enqueue(tx, { name, payload, now }) {
+    enqueue(tx, { name, payload, now }, linked) {
       const jobs = read(tx).jobs
+      const id = String(jobs.length + 1)
       jobs.push({
-        id: String(jobs.length + 1),
+        id,
         kind: name,
         payload: structuredClone(payload),
         tries: 0,
@@ -74,6 +80,7 @@ export function memory<S>(initial: S, options?: RetryPolicy) {
         at: now,
         ...(policy && { policy }),
       })
+      linked?.(jobLink(store, id))
     },
   }
   function claim(id: string, now: number, force = false) {
@@ -102,11 +109,47 @@ export function memory<S>(initial: S, options?: RetryPolicy) {
       return result
     })
   }
-  async function carry(id: string, now: number, handlers: Carriers<undefined>) {
-    const job = await claim(id, now)
-    if (!job) return null
-    const outcome = await handlers.deliver(undefined, job.kind, { id, attempt: job.attempt, payload: job.payload })
-    return end(id, job.attempt, outcome === "done", now)
+  async function carry(
+    id: string,
+    now: number,
+    handlers: Carriers<undefined>,
+    diagnostics?: Diagnostics<undefined>,
+  ) {
+    const attempt = delivery(diagnostics, undefined, handlers, store, id)
+    try {
+      attempt?.claim()
+      const job = await claim(id, now)
+      if (!job) {
+        if (attempt) {
+          const row = state.jobs.find((job) => job.id === id)
+          attempt.skipped(
+            !row
+              ? undefined
+              : row.state === "gaveUp"
+                ? "gaveUp"
+                : row.state === "waiting" && row.at > now
+                  ? "early"
+                  : "skipped",
+          )
+        }
+        return null
+      }
+      attempt?.start(job.kind, job.attempt)
+      const outcome = await handlers.deliver(undefined, job.kind, {
+        id,
+        attempt: job.attempt,
+        payload: job.payload,
+      })
+      attempt?.delivered(outcome)
+      const result = await end(id, job.attempt, outcome === "done", now)
+      attempt?.finish(result, result ? "done" : "stale")
+      return result
+    } catch (error) {
+      attempt?.failed(error)
+      throw error
+    }
   }
   return Object.freeze({ transaction, ports, claim, end, carry, snapshot: () => structuredClone(state) })
 }
+
+export { memoryObserver, type Snapshot } from "./capture.js"

@@ -1,3 +1,4 @@
+import { fingerprint } from "./correlation.js"
 import type { Module } from "./compose.js"
 import type { Effect, Key } from "./effects.js"
 import { label } from "./host.js"
@@ -61,13 +62,7 @@ export function revisionOf(data: Omit<Manifest, "revision" | "carriers">) {
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => order(a, b)))
       : value,
   )
-  let a = 2166136261,
-    b = 0
-  for (let i = 0; i < text.length; i++) {
-    a = Math.imul(a ^ text.charCodeAt(i), 16777619)
-    b = Math.imul(b, 31) + text.charCodeAt(i)
-  }
-  return `v1-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`
+  return fingerprint("v1", text)
 }
 
 function describeEffect(effect: Effect): EffectInfo {

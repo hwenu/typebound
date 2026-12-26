@@ -1,3 +1,4 @@
+import { jobLink } from "../../correlation.js"
 import type { Ports } from "../../host.js"
 import type { ActionCtx, ViewCtx } from "../../convex.js"
 import { hashTerms, retryPolicy, type RetryPolicy } from "../../durable/index.js"
@@ -37,8 +38,9 @@ export function errands(
   options?: RetryPolicy,
 ): NonNullable<Host["enqueue"]> {
   const policy = options && retryPolicy(options)
-  return async (ctx, { name: kind, payload, now }) => {
+  return async (ctx, { name: kind, payload, now }, linked) => {
     const id = await ctx.runMutation(component.errands.save, { kind, payload, now, ...(policy && { policy }) })
+    linked?.(jobLink("convex", id), true)
     await ctx.scheduler.runAfter(0, worker, { id })
   }
 }

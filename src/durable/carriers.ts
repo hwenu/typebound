@@ -1,3 +1,4 @@
+import { revisions } from "../correlation.js"
 import type { Planned } from "../compose.js"
 import type { Awaitable, Key } from "../effects.js"
 import { TypeboundError, type Data, type Schema } from "../schema.js"
@@ -67,5 +68,8 @@ export function carriersFor<const M extends readonly Source[], C = unknown, cons
   const bindings = Array.from(byName.values(), ({ name, key }): Key<"job"> =>
     Object.freeze({ kind: "job", name, key }),
   )
-  return Object.freeze({ deliver, bindings: Object.freeze(bindings) })
+  const registry = Object.freeze({ deliver, bindings: Object.freeze(bindings) })
+  const revision = revisions.get(modules)
+  if (revision) revisions.set(registry, revision)
+  return registry
 }

@@ -1,9 +1,11 @@
 import { fields, typebound, job } from "typebound"
 import { carrier, carriersFor } from "typebound/durable"
-import { memory, type MemoryTx } from "typebound/testing"
+import { memory, memoryObserver, type MemoryTx } from "typebound/testing"
 type State = { x: number }
 export const db = memory<State>({ x: 0 })
 export const print = job("print", fields({ id: "string" }))
+export const capture = memoryObserver()
+export const snapshot = () => capture.snapshot()
 const { action, compose } = typebound<MemoryTx<State>>()
 export const op = action({
   name: "x",
@@ -17,6 +19,7 @@ export const op = action({
 })
 export const app = compose({
   modules: [{ name: "lib", actions: [op] }],
+  observe: capture.observe,
   ports: { who: () => null, now: () => 0, ...db.ports },
 })
 export const registry = carriersFor(app.modules, [carrier(print, async () => "done")])
@@ -32,3 +35,5 @@ export const board = compose({
   modules: [{ name: "loans", actions: [op], views: [show] }],
   ports: { who: () => "reader", now: () => 100, ...db.ports },
 })
+
+export const manifest = board.describe({ format: "manifest", carriers: registry })

@@ -39,4 +39,8 @@ export type { Call, Header, Operation, Probe } from "./host.js"
 export type { Awaitable, Key, Effect, Event, Message, Write } from "./effects.js"
 export type { Guard, Reaction } from "./rules.js"
 export type { Manifest, Description } from "./manifest.js"
+export type { Attempt } from "./attempt.js"
 export type { Runtime } from "./runtime.js"
+
+export type { Observation, Observer, Diagnostics } from "./observation.js"
+export { observerStats } from "./observe.js"
