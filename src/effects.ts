@@ -1,4 +1,4 @@
-import { named, type Data, type Payload, type Schema } from "./schema.js"
+import { named, TypeboundError, type Data, type Payload, type Schema } from "./schema.js"
 
 export type Awaitable<T> = Promise<T> | T
 export type Key<K extends string, N extends string = string> = {
@@ -11,7 +11,14 @@ function token<const K extends string, const N extends string>(kind: K, name: N)
   return Object.freeze({ kind, name, key: Symbol(name) })
 }
 
-export function permission<const N extends string>(name: N) {
+const gates = Object.freeze({ anyone: true, yourself: true, membership: true, system: true })
+export type Gate = keyof typeof gates
+export const isGate = (name: string) => Object.hasOwn(gates, name)
+
+export function permission<const N extends string>(
+  name: N & (N extends Gate ? never : unknown),
+): Key<"permission", N> {
+  if (isGate(name)) throw new TypeboundError("composition", "Reserved access rule " + name)
   return token("permission", name)
 }
 

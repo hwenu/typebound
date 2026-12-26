@@ -1,8 +1,8 @@
-import type { Awaitable, Effect, Key } from "./effects.js"
+import type { Awaitable, Effect, Gate, Key } from "./effects.js"
 import { TypeboundError, type Data, type Schema } from "./schema.js"
 
 export type Actor = { readonly person: string; readonly scope: string; readonly grants: readonly string[] }
-export type Access = "anyone" | "yourself" | "system" | "membership" | Key<"permission">
+export type Access = Gate | Key<"permission">
 export type Given<I> = { input: I; actor: Actor; now: number }
 type May = { kind: "yes" } | { kind: "no"; ask: string[]; needs?: string; about?: Data }
 type Question = {
@@ -38,6 +38,39 @@ export type Ports<R, W extends R> = {
   }
   enqueue?: (tx: W, job: { name: string; payload: Data; now: number }) => Awaitable<void>
 }
+/** Keep the installed methods stable without freezing a host's mutable data. */
+export function connect<R, W extends R>(host: Ports<R, W>): Ports<R, W> {
+  if (typeof host?.who !== "function" || typeof host.now !== "function")
+    throw new TypeboundError("composition", "The host must provide who and now")
+  for (const [name, fn] of Object.entries({ may: host.may, grants: host.grants, enqueue: host.enqueue })) {
+    if (fn !== undefined && typeof fn !== "function")
+      throw new TypeboundError("composition", "Expected a function for " + name)
+  }
+  const store = host.history
+  if (
+    store !== undefined &&
+    (!store ||
+      typeof store.find !== "function" ||
+      typeof store.add !== "function" ||
+      typeof store.terms !== "function")
+  )
+    throw new TypeboundError("composition", "History requires terms, find and add")
+  return Object.freeze({
+    who: host.who.bind(host),
+    now: host.now.bind(host),
+    ...(host.may && { may: host.may.bind(host) }),
+    ...(host.grants && { grants: host.grants.bind(host) }),
+    ...(host.enqueue && { enqueue: host.enqueue.bind(host) }),
+    ...(store && {
+      history: Object.freeze({
+        terms: store.terms.bind(store),
+        find: store.find.bind(store),
+        add: store.add.bind(store),
+      }),
+    }),
+  })
+}
+
 export type Probe = { omit?: readonly string[]; afterStep?: (request: string) => void }
 export type Call<I> = { input: I; scope?: string | undefined; request?: string }
 export type Header = {

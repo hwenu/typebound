@@ -1,6 +1,7 @@
 import type { Action } from "./action.js"
-import type { Effect, Key } from "./effects.js"
+import { isGate, type Effect, type Key } from "./effects.js"
 import {
+  connect,
   label,
   type Access,
   type Answer,
@@ -21,6 +22,10 @@ export type Module<R, W> = {
   guards?: readonly Guard<R>[]
   reactions?: readonly Reaction<W>[]
 }
+type Installed<T> = {
+  readonly [K in keyof T]: K extends "actions" | "views" | "guards" | "reactions" ? Readonly<T[K]> : T[K]
+}
+type Inventory<T extends readonly unknown[]> = { readonly [I in keyof T]: Installed<T[I]> }
 type Names = readonly { name: string }[]
 type Duplicates<T extends Names, Seen extends string = never> = T extends readonly [
   infer H extends { name: string },
@@ -103,7 +108,7 @@ function checkEffects(effects: readonly Effect[], seen: Map<string, Effect>, que
 type Tracking<P> = P extends { history: object } ? true : "history" extends keyof P ? boolean : false
 function tracking<P>(ports: P): Tracking<P>
 function tracking(ports: { history?: unknown }) {
-  return !!ports.history
+  return !!ports?.history
 }
 export type Request<H extends boolean> = boolean extends H
   ? { request?: string }
@@ -134,16 +139,27 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
   tracksRequests: H,
 ) {
   const { testing } = config
-  const ports = Object.freeze({ ...config.ports })
-  const modules = config.modules.map((m) => ({
-    name: m.name,
-    actions: [...(m.actions ?? [])],
-    views: [...(m.views ?? [])],
-    guards: [...(m.guards ?? [])],
-    reactions: [...(m.reactions ?? [])],
-  }))
+  const ports = connect<R, W>(config.ports)
+  if (!!ports.history !== tracksRequests) fail("Inconsistent history configuration")
+  // Array.map widens tuples. Preserve each module's position for the public operation types.
+  function mount<T extends readonly Module<R, W>[]>(source: T): Inventory<T>
+  function mount(source: readonly Module<R, W>[]): readonly Module<R, W>[] {
+    return Object.freeze(
+      source.map((m) => {
+        const copy = { ...m }
+        if (m.actions) copy.actions = Object.freeze([...m.actions])
+        if (m.views) copy.views = Object.freeze([...m.views])
+        if (m.guards) copy.guards = Object.freeze([...m.guards])
+        if (m.reactions) copy.reactions = Object.freeze([...m.reactions])
+        return Object.freeze(copy)
+      }),
+    )
+  }
+  const inventory = mount(config.modules)
+  const modules: readonly Module<R, W>[] = inventory
   unique(modules)
   const permissions = unique(config.permissions ?? [])
+  for (const name of permissions.keys()) if (isGate(name)) fail("Reserved access rule " + name)
   const actions = modules.flatMap((m) => m.actions ?? [])
   const views = modules.flatMap((m) => m.views ?? [])
   const guards = modules.flatMap((m) => m.guards ?? [])
@@ -158,8 +174,7 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
     const need = op.needs
     if (typeof need !== "string" && permissions.get(need.name)?.key !== need.key)
       fail("Unregistered permission for " + op.name)
-    if (typeof need === "string" && !["anyone", "yourself", "system", "membership"].includes(need))
-      fail("Unknown permission for " + op.name)
+    if (typeof need === "string" && !isGate(need)) fail("Unknown permission for " + op.name)
     if ((typeof need !== "string" || need === "membership") && !ports.may) fail("Missing policy for " + op.name)
   }
   for (const v of views) for (const target of v.may) installed(target)
@@ -232,5 +247,5 @@ function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends b
       reactions: (m.reactions ?? []).map((r) => ({ event: r.event.name, effects: r.effects.map((e) => e.name) })),
     }))
   }
-  return Object.freeze({ run, system, look, describe, tracksRequests, modules: config.modules })
+  return Object.freeze({ run, system, look, describe, tracksRequests, modules: inventory })
 }

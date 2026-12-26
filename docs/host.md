@@ -2,6 +2,8 @@
 
 A [module](../README.md#4-assemble-the-app-and-try-both-outcomes) declares rules. The host owns identity, policy, the clock, storage and delivery. It supplies one transaction handle per action. See [Ports](reference.md#ports) for the signatures.
 
+Composition checks that `who` and `now` are functions. It checks optional ports when supplied and requires all three history methods together. Objects and class instances both work. Typebound keeps the installed methods bound to their original receiver. You can update data in the store while the installed behavior stays fixed. Recompose the app to switch stores.
+
 ## Add history
 
 For each action, pass the same request ID on a retry. Provide all three methods on the history port.

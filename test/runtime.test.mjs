@@ -79,3 +79,80 @@ test("a signed-in caller cannot become the system or replay its receipt", async 
     })
   }
 })
+
+test("the public module list and the running program share one immutable snapshot", async () => {
+  const extra = when(loans, { effects: [], change: () => [] })
+  const no = guard(loans, "blocked", () => true)
+  const listing = typebound().view({ name: "desk.list", needs: "anyone", input: book, show: () => "open" })
+  const original = { name: "desk", actions: [checkout], views: [listing], guards: [no], reactions: [extra] }
+  const modules = [original]
+  const app = compose({ modules, ports })
+  modules.pop()
+  original.name = "changed"
+  for (const list of [original.actions, original.views, original.guards, original.reactions]) list.length = 0
+  assert.equal(app.modules.length, 1)
+  const installed = app.modules[0]
+  assert.equal(installed.name, app.describe()[0].module)
+  assert.equal(installed.actions[0], checkout)
+  assert.equal(installed.views[0], listing)
+  assert.equal(installed.guards[0], no)
+  assert.equal(installed.reactions[0], extra)
+  for (const value of [
+    app.modules,
+    installed,
+    installed.actions,
+    installed.views,
+    installed.guards,
+    installed.reactions,
+  ])
+    assert.ok(Object.isFrozen(value))
+  assert.equal(await app.look(listing, null, { input: { id: "b" } }), "open")
+  assert.deepEqual(await app.run(checkout, null, { input: { id: "b" } }), { kind: "refused", because: "blocked" })
+})
+
+test("named permissions cannot be confused with structural access rules", () => {
+  for (const name of ["anyone", "yourself", "membership", "system"])
+    assert.throws(() => permission(name), { name: "TypeboundError", code: "composition" })
+  assert.equal(permission("staff.system").name, "staff.system")
+})
+
+test("host methods keep their receiver and retry behavior cannot drift after composition", async () => {
+  class Store {
+    rows = new Map()
+    terms(_, name, input) {
+      return name + input.id
+    }
+    find(_, { request }) {
+      return this.rows.get(request) ?? null
+    }
+    add(_, line) {
+      this.rows.set(line.request, line)
+    }
+  }
+  class Host {
+    time = 0
+    history = new Store()
+    who() {
+      return null
+    }
+    now() {
+      return ++this.time
+    }
+  }
+  const host = new Host()
+  const app = compose({ modules: [desk], ports: host })
+  const call = { request: "1", input: { id: "a" } }
+  assert.equal((await app.run(checkout, null, call)).kind, "done")
+  host.history.find = () => null
+  host.history = new Store()
+  assert.equal((await app.run(checkout, null, call)).kind, "already")
+  assert.equal(host.time, 2)
+})
+
+test("incomplete host ports fail during composition before a request can arrive", () => {
+  for (const broken of [{}, { ...ports, now: 0 }, { ...ports, may: true }, { ...ports, history: { find() {} } }])
+    assert.throws(() => compose({ modules: [desk], ports: broken }), {
+      name: "TypeboundError",
+      code: "composition",
+    })
+})

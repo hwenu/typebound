@@ -118,3 +118,11 @@ const read = compose({ modules: [{ name: "lookup", views: [publicView] }], ports
 // @ts-expect-error views never issue receipts
 read.look(publicView, store, { input: { id: "1" }, request: "r1" })
 export type SingleDone = Assert<Equal<Extract<Awaited<typeof check>, { kind: "done" }>["id"], string>>
+// @ts-expect-error system is a structural gate, never a policy permission
+permission("system")
+for (const installed of app.modules) {
+  // @ts-expect-error the composed module inventory cannot be renamed
+  installed.name = "changed"
+  // @ts-expect-error the installed action list cannot be edited
+  installed.actions.pop()
+}

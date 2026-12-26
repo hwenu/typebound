@@ -8,10 +8,10 @@ Imagine two desks in a library. Loans knows whether a book is available. Reserva
 
 ## Quick start
 
-Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.1.0) and install the file in your project.
+Use Node 24 or later and a TypeScript project with strict mode and ESM. The core has no runtime dependencies. Download the [package from the release](https://github.com/hwenu/typebound/releases/tag/v0.1.1) and install the file in your project.
 
 ```sh
-npm install ./typebound-0.1.0.tgz
+npm install ./typebound-0.1.1.tgz
 ```
 
 You can also make the same archive from a clone with `npm ci && npm pack`.
@@ -155,7 +155,7 @@ Run `node checkout.ts`. Jo keeps the first book on hold. Mira gets the second bo
 [ 'mail.reminder for mira about b2' ]
 ```
 
-Inspect `app.describe()` to see each operation's declared permissions, effects, guard reasons and reactions before running it. The inventory describes possible steps. It cannot inspect arbitrary code inside a storage function.
+Inspect `app.describe()` to see each operation's declared permissions, effects, guard reasons and reactions before running it. The public `app.modules` list is a frozen snapshot of the installed modules. Editing a source list later leaves the running app and this inventory unchanged. The inventory describes possible steps. It cannot inspect arbitrary code inside a storage function.
 
 ### Read without writing
 
@@ -165,7 +165,7 @@ Use [`typebound`](docs/reference.md#typebound) with two type arguments to give r
 
 ### Decide who can act
 
-Use `"anyone"` for public access and `"yourself"` for a signed-in caller. Register named permissions at composition and implement `may` on the host. A scoped action can select a resource with `scope: ({ input }) => input.id`. A protected operation receives the caller and the enclosing scope from the host. Keep `"system"` actions on an internal entry point.
+Use `"anyone"` for public access and `"yourself"` for a signed-in caller. Register named permissions at composition and implement `may` on the host. The four built-in names are reserved. Choose a name such as `loans.borrow` for a policy decision. A scoped action can select a resource with `scope: ({ input }) => input.id`. A protected operation receives the caller and the enclosing scope from the host. Keep `"system"` actions on an internal entry point.
 
 ### Handle errors
 
