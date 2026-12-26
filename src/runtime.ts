@@ -93,11 +93,11 @@ export async function run<R, W extends R, I extends Data, T extends Data, O exte
   const { ports, testing } = env
   const input = op.parse(call.input)
   const base = await identify(ports, tx, op.needs, call.scope ?? "", system, testing)
-  if (!base) return { kind: "signedOut" }
+  if (!base) return system ? { kind: "denied", needs: "system", ask: [] } : { kind: "signedOut" }
   const request = call.request ?? ""
   const history = ports.history
   if (history && !request) throw new TypeboundError("request", "History requires a request ID")
-  if (!history && request) throw new TypeboundError("request", "A request ID requires history")
+  if (!history && call.request !== undefined) throw new TypeboundError("request", "A request ID requires history")
   const id = { person: op.needs === "anyone" ? "" : base.person, request }
   const terms = history ? await history.terms(base.scope, op.name, input) : ""
   const prior = await history?.find(tx, id)

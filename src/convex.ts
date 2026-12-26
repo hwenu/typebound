@@ -10,7 +10,7 @@ import type {
 import { v, type ObjectType, type PropertyValidators, type VObject } from "convex/values"
 import { typebound } from "./index.js"
 import type { Action } from "./action.js"
-import type { All, Application, Module } from "./compose.js"
+import type { All, Application, Module, Public, Request } from "./compose.js"
 import type { Operation } from "./host.js"
 import { record, TypeboundError, type Data, type Schema } from "./schema.js"
 import type { View } from "./view.js"
@@ -94,47 +94,60 @@ type Context<Extra extends PropertyValidators> = {
   args: Extra
   scope: (value: ObjectType<Extra>) => string | undefined
 }
-type App<M extends Modules> = Application<ViewCtx, ActionCtx, M>
+type App<M extends Modules, H extends boolean> = Application<ViewCtx, ActionCtx, M, H>
 
-export function bind<const M extends Modules>(app: App<M>): ReturnType<typeof wire<M, Record<never, never>>>
-export function bind<const M extends Modules, Extra extends PropertyValidators>(
-  app: App<M>,
+function requestFields<H extends boolean>(
+  tracks: H,
+): H extends true ? { request: ReturnType<typeof v.string> } : Record<never, never>
+function requestFields(tracks: boolean) {
+  return tracks ? { request: v.string() } : {}
+}
+
+export function bind<const M extends Modules, H extends boolean>(
+  app: App<M, H>,
+): ReturnType<typeof wire<M, H, Record<never, never>>>
+export function bind<const M extends Modules, H extends boolean, Extra extends PropertyValidators>(
+  app: App<M, H>,
   context: Context<Extra>,
-): ReturnType<typeof wire<M, Extra>>
-export function bind<M extends Modules, Extra extends PropertyValidators>(app: App<M>, context?: Context<Extra>) {
+): ReturnType<typeof wire<M, H, Extra>>
+export function bind<M extends Modules, H extends boolean, Extra extends PropertyValidators>(
+  app: App<M, H>,
+  context?: Context<Extra>,
+) {
   return context ? wire(app, context) : wire(app, { args: {}, scope: () => undefined })
 }
 
-function wire<M extends Modules, Extra extends PropertyValidators>(app: App<M>, context: Context<Extra>) {
+function wire<M extends Modules, H extends boolean, Extra extends PropertyValidators>(
+  app: App<M, H>,
+  context: Context<Extra>,
+) {
   type Registered = { name: All<M>["name"] }
   if ("input" in context.args || "request" in context.args) {
     throw new TypeboundError("composition", "Context shadows an operation argument")
   }
   const extra = context.args
-  function call<I extends Data>(value: ObjectType<Extra> & { input: I; request?: string }) {
-    const scope = context.scope(value)
-    return {
-      input: value.input,
-      ...(scope === undefined ? {} : { scope }),
-      ...(value.request === undefined ? {} : { request: value.request }),
-    }
+  const request = requestFields(app.tracksRequests)
+  function call<V extends ObjectType<Extra>>(value: V) {
+    return { ...value, scope: context.scope(value) }
   }
-  function action<A extends Operation & Registered, F extends PropertyValidators, O extends Data>(
+  function action<A extends Operation & Registered & Public, F extends PropertyValidators, O extends Data>(
     op: A & Bound<F, O>,
   ) {
-    if (op.needs === "system") throw new TypeboundError("composition", "Use an internal mutation for " + op.name)
+    if (Object.is(op.needs, "system"))
+      throw new TypeboundError("composition", "Use an internal mutation for " + op.name)
     return {
-      args: { ...extra, request: v.optional(v.string()), input: op.input.validator },
-      handler: (tx: ActionCtx, value: ObjectType<Extra> & { input: ObjectType<F>; request?: string }) =>
+      args: { ...extra, ...request, input: op.input.validator },
+      handler: (tx: ActionCtx, value: ObjectType<Extra> & { input: ObjectType<F> } & Request<H>) =>
         app.run<A, ObjectType<F>, O>(op, tx, call(value)),
     }
   }
   function system<A extends Operation & Registered, F extends PropertyValidators, O extends Data>(
     op: A & Bound<F, O> & { needs: "system" },
   ) {
+    if (op.needs !== "system") throw new TypeboundError("composition", "Expected a system declaration")
     return {
-      args: { ...extra, request: v.optional(v.string()), input: op.input.validator },
-      handler: (tx: ActionCtx, value: ObjectType<Extra> & { input: ObjectType<F>; request?: string }) =>
+      args: { ...extra, ...request, input: op.input.validator },
+      handler: (tx: ActionCtx, value: ObjectType<Extra> & { input: ObjectType<F> } & Request<H>) =>
         app.system<A, ObjectType<F>, O>(op, tx, call(value)),
     }
   }

@@ -76,3 +76,45 @@ type Caller = FunctionReference<
 export const sample: FunctionArgs<Caller> = { input: { id: "a" }, library: "east" }
 // @ts-expect-error mutation arguments cannot drift from the generated reference
 reserve({ noSuchField: 2 })
+
+const worker = action({
+  name: "desk.worker",
+  needs: "system",
+  input: args({ id: v.string() }),
+  reads: () => null,
+  refuse: [],
+  effects: [],
+  change: () => [],
+  receipt: fields({}),
+})
+const durable = compose({
+  modules: [{ name: "desk", actions: [send, worker] }],
+  ports: {
+    who: () => "mira",
+    now: () => 8,
+    history: { terms: () => "terms", find: () => null, add: () => {} },
+  },
+})
+const tracked = bind(durable)
+const work = tracked.system(worker)
+const trackedSend = tracked.action(send)
+test("both Convex mutation paths reflect the configured history port", () => {
+  assert.equal(trackedSend.args.request.isOptional, "required")
+  assert.equal(work.args.request.isOptional, "required")
+  assert.equal(Object.hasOwn(def.args, "request"), false)
+  assert.equal(durable.tracksRequests, true)
+  assert.equal(app.tracksRequests, false)
+})
+type DurableArgs = Parameters<typeof trackedSend.handler>[1]
+export const withRequest: DurableArgs = { request: "r1", input: { id: "1" } }
+// @ts-expect-error history-backed mutations require a request
+export const missingRequest: DurableArgs = { input: { id: "1" } }
+// @ts-expect-error no history is mounted
+export const extraRequest: Parameters<typeof def.handler>[1] = { request: "r1", input: { id: "1" } }
+
+export function rejectInvalidBindings() {
+  // @ts-expect-error a system declaration needs an internal binding
+  tracked.action(worker)
+  // @ts-expect-error the public operation cannot use the privileged path
+  tracked.system(send)
+}

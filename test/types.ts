@@ -82,3 +82,13 @@ action({
 })
 // @ts-expect-error reactions cannot emit events
 when(out, { effects: [out], change: () => [out.emit({ id: "a" })] })
+
+// @ts-expect-error a request ID requires a history port
+app.run(checkout, store, { input: { id: "ok" }, request: "r1" })
+const audited = compose({
+  modules: [loans],
+  permissions: [borrow],
+  ports: { ...ports, history: { terms: () => "abc", find: () => null, add: () => {} } },
+})
+// @ts-expect-error a history-backed operation requires a request ID
+audited.run(checkout, store, { input: { id: "ok" } })

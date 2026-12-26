@@ -77,10 +77,14 @@ export function catalogue(insert: Insert) {
 
 Install the returned [action](../README.md#2-declare-the-checkout) in your module. Wire the [identity and history ports](host.md#add-history) before using it. Pass the bound definition to a mutation builder. Keep exceptions uncaught through the enclosing mutation. Convex can then roll back the component writes, queued jobs and receipt together.
 
+## Retry safely
+
+When you configure [history](host.md#add-history), both public and internal mutations require a top-level string `request` alongside `input`. Use a fresh ID per intent and reuse it when a reply is lost. The generated Convex validator and TypeScript call signature enforce the same rule. Without history, leave out `request`. Views never take a request ID.
+
 ## Carry a tenant ID
 
 Pass a second argument to [`bind`](reference.md#bind) with extra Convex argument validators and a function selecting the scope. The function must return a string or undefined. The fields `input` and `request` are reserved. Treat a caller-supplied tenant ID as a requested scope. Check membership in the [policy](../README.md#decide-who-can-act).
 
 ## Keep internal operations internal
 
-Use `kit.system(op)` with an internal mutation builder. Typebound checks the operation's entry point. Convex decides whether that entry point is public. Never export a system handler through a public mutation builder.
+Use `kit.system(op)` with an internal mutation builder. Typebound checks the operation's entry point and denies a call if the identity port reports a user. Convex decides whether that entry point is public. Never export a system handler through a public mutation builder.

@@ -1,6 +1,15 @@
 import type { Action } from "./action.js"
 import type { Effect, Key } from "./effects.js"
-import { label, type Answer, type Call, type Header, type Operation, type Ports, type Probe } from "./host.js"
+import {
+  label,
+  type Access,
+  type Answer,
+  type Call,
+  type Header,
+  type Operation,
+  type Ports,
+  type Probe,
+} from "./host.js"
 import type { Guard, Reaction } from "./rules.js"
 import { named, TypeboundError, type Data } from "./schema.js"
 import type { Listing, View } from "./view.js"
@@ -76,21 +85,39 @@ function checkEffects(effects: readonly Effect[], seen: Map<string, Effect>, que
   }
 }
 
+type Tracking<P> = P extends { history: object } ? true : "history" extends keyof P ? boolean : false
+function tracking<P>(ports: P): Tracking<P>
+function tracking(ports: { history?: unknown }) {
+  return !!ports.history
+}
+export type Request<H extends boolean> = boolean extends H
+  ? { request?: string }
+  : H extends true
+    ? { request: string }
+    : { request?: never }
+export type Public = { needs: Exclude<Access, "system"> }
+
 export function assembler<R, W extends R>() {
   return function compose<
     const M extends readonly Module<R, W>[],
+    Host extends Ports<R, W>,
     const P extends readonly Key<"permission">[] = [],
-  >(config: Configuration<R, W, M, P>) {
-    return assemble<R, W, M>(config)
+  >(config: Configuration<R, W, M, P> & { ports: Host }) {
+    return assemble<R, W, M, Tracking<Host>>(config, tracking<Host>(config.ports))
   }
 }
-export type Application<R, W extends R, M extends readonly Module<R, W>[]> = ReturnType<typeof assemble<R, W, M>>
-export function assemble<R, W extends R, M extends readonly Module<R, W>[]>(config: {
-  modules: M
-  ports: Ports<R, W>
-  permissions?: readonly Key<"permission">[]
-  testing?: Probe
-}) {
+export type Application<R, W extends R, M extends readonly Module<R, W>[], H extends boolean> = ReturnType<
+  typeof assemble<R, W, M, H>
+>
+function assemble<R, W extends R, M extends readonly Module<R, W>[], H extends boolean>(
+  config: {
+    modules: M
+    ports: Ports<R, W>
+    permissions?: readonly Key<"permission">[]
+    testing?: Probe
+  },
+  tracksRequests: H,
+) {
   const { testing } = config
   const ports = Object.freeze({ ...config.ports })
   const modules = config.modules.map((m) => ({
@@ -154,17 +181,17 @@ export function assemble<R, W extends R, M extends readonly Module<R, W>[]>(conf
     if (!declared(op, because)) throw new TypeboundError("receipt", "Unknown refusal for " + op.name)
     return { ...answer, because }
   }
-  function run<A extends Operation & Registered, I extends Data, O extends Data>(
+  function run<A extends Operation & Registered & Public, I extends Data, O extends Data>(
     op: A & Pick<Action<R, W, I, O>, "invoke">,
     tx: W,
-    call: Call<NoInfer<I>>,
+    call: Call<NoInfer<I>> & Request<H>,
   ) {
     return execute<A, I, O>(op, tx, call, false)
   }
   function system<A extends Operation & Registered, I extends Data, O extends Data>(
     op: A & Pick<Action<R, W, I, O>, "invoke"> & { needs: "system" },
     tx: W,
-    call: Call<NoInfer<I>>,
+    call: Call<NoInfer<I>> & Request<H>,
   ) {
     return execute<A, I, O>(op, tx, call, true)
   }
@@ -186,5 +213,5 @@ export function assemble<R, W extends R, M extends readonly Module<R, W>[]>(conf
       reactions: (m.reactions ?? []).map((r) => ({ event: r.event.name, effects: r.effects.map((e) => e.name) })),
     }))
   }
-  return { run, system, look, describe, modules: config.modules }
+  return Object.freeze({ run, system, look, describe, tracksRequests, modules: config.modules })
 }

@@ -34,7 +34,7 @@ export type Ports<R, W extends R> = {
   enqueue?: (tx: W, job: { name: string; payload: Data; now: number }) => Awaitable<void>
 }
 export type Probe = { omit?: readonly string[]; afterStep?: (request: string) => void }
-export type Call<I> = { input: I; scope?: string; request?: string }
+export type Call<I> = { input: I; scope?: string | undefined; request?: string }
 export type Header = {
   readonly name: string
   readonly needs: Access
@@ -57,7 +57,8 @@ export async function identify<R, W extends R>(
 ) {
   if (system !== (needs === "system"))
     throw new TypeboundError("composition", "Wrong entry point for system action")
-  const person = system ? "system" : await ports.who(db)
+  const person = await ports.who(db)
+  if (system) return person === null ? { person: "system", scope } : null
   if (!person && needs !== "anyone" && !testing?.omit?.includes("who")) return null
   return { person: person ?? "", scope: needs === "anyone" || needs === "yourself" ? "" : scope }
 }

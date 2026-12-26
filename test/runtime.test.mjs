@@ -51,3 +51,31 @@ test("editing source objects cannot silently change installed declarations", asy
   assert.equal(app.describe()[0].module, "desk")
   assert.deepEqual(await app.run(op, null, { input: { id: "copy" } }), { kind: "done" })
 })
+
+test("a signed-in caller cannot become the system or replay its receipt", async () => {
+  const task = action({ ...config, needs: "system" })
+  const modules = [{ name: "desk", actions: [task] }]
+  const call = { input: { id: "s1" } }
+  const worker = compose({ modules, ports })
+  assert.deepEqual(await worker.system(task, null, call), { kind: "done" })
+  await assert.rejects(worker.run(task, null, call), /Wrong entry point/)
+  for (const person of ["user", "system"]) {
+    const other = compose({
+      modules,
+      ports: {
+        ...ports,
+        who: () => person,
+        history: {
+          find: () => assert.fail("cannot reach history"),
+          terms: () => assert.fail("cannot reach terms"),
+          add: () => assert.fail("cannot save"),
+        },
+      },
+    })
+    assert.deepEqual(await other.system(task, null, { ...call, request: "r1" }), {
+      kind: "denied",
+      needs: "system",
+      ask: [],
+    })
+  }
+})
