@@ -28,3 +28,14 @@ export function typebound<R, W extends R = R>(): Library<R, W> {
 export type { Ports, Actor, Answer, Entry } from "./host.js"
 export type { Reasons } from "./compose.js"
 export { machine } from "./machine.js"
+
+// TypeScript names these when another library exports an inferred operation or host.
+// These exports add no runtime imports.
+export type { Action } from "./action.js"
+export type { View, Listing } from "./view.js"
+export type { Data } from "./schema.js"
+export type { Public } from "./compose.js"
+export type { Call, Header, Operation, Probe } from "./host.js"
+export type { Awaitable, Key, Effect, Event, Message, Write } from "./effects.js"
+export type { Guard, Reaction } from "./rules.js"
+export type { Runtime } from "./runtime.js"

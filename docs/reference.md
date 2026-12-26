@@ -238,3 +238,79 @@ Typed references for exercising the component directly in [Convex tests](../READ
 ## reportReasons
 
 The exact refusal names of the [internal report](../README.md#use-convex) for tests that verify both checks fire.
+
+# Types for downstream libraries
+
+TypeScript may need these type-only names from `typebound` to emit declarations when you re-export an inferred operation. Let inference supply them in ordinary application code.
+
+## Action
+
+The input, result and transaction types of a [declared action](../README.md#2-declare-the-checkout).
+
+## View
+
+The typed input and read result of a [view](../README.md#read-without-writing).
+
+## Listing
+
+The metadata of a [view](../README.md#read-without-writing), including actions used for permission hints.
+
+## Data
+
+A string-keyed record of unknown values at a [schema boundary](../README.md#1-describe-what-the-two-desks-share).
+
+## Public
+
+The constraint on [operations](../README.md#2-declare-the-checkout) callable through the ordinary entry point. It excludes the system gate.
+
+## Call
+
+The parsed input, optional scope and request ID that make up an [invocation](../README.md#retry-a-request).
+
+## Header
+
+Metadata shared by [actions and views](../README.md#decide-who-can-act), including access requirements.
+
+## Operation
+
+An [action's metadata](../README.md#2-declare-the-checkout), including its effects and refusal names.
+
+## Probe
+
+Optional test hooks used to omit a rule or interrupt a write during [assembly tests](../README.md#4-assemble-the-app-and-try-both-outcomes).
+
+## Awaitable
+
+A direct return value or a promise of one, used by host [callbacks](../README.md#make-retries-durable).
+
+## Key
+
+The name, kind and unique identity of a [declaration](../README.md#1-describe-what-the-two-desks-share).
+
+## Effect
+
+A write, event or job allowed by an [operation](../README.md#2-declare-the-checkout).
+
+## Event
+
+A typed [event declaration](../README.md#3-add-a-second-module) shared by an emitter and its listeners.
+
+## Message
+
+A prepared [job or event](../README.md#1-describe-what-the-two-desks-share) with a validated payload and source token.
+
+## Write
+
+A named function that prepares a [transactional write](../README.md#2-declare-the-checkout).
+
+## Guard
+
+A [veto](../README.md#3-add-a-second-module) with a declared reason and the event it listens to.
+
+## Reaction
+
+The effects and handler of an [event listener](../README.md#3-add-a-second-module).
+
+## Runtime
+
+The execution context for an [installed module](../README.md#4-assemble-the-app-and-try-both-outcomes). Composition supplies the host ports, guards, reactions and optional probes.

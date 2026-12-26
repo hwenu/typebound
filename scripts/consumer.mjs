@@ -27,6 +27,21 @@ try {
     "NodeNext",
     ...demos,
   ])
+  // A downstream library must be able to re-export inferred actions and jobs in its .d.ts.
+  for (const file of ["types.ts", "reexport.ts"]) copyFileSync(join("test", file), join(dir, file))
+  run(process.execPath, [
+    resolve("node_modules/typescript/bin/tsc"),
+    "--strict",
+    "--target",
+    "ES2022",
+    "--module",
+    "NodeNext",
+    "--declaration",
+    "--emitDeclarationOnly",
+    "types.ts",
+    "reexport.ts",
+  ])
+  run(process.execPath, ["reexport.ts"])
   for (const file of demos) run(process.execPath, [file])
   console.log(packed.filename, packed.size, "bytes. Verified in an empty project without Convex.")
 } finally {
