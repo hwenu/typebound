@@ -379,3 +379,5 @@ The original `describe()` summary, operation responses, request and job formats 
 Run `npm ci`, then `npm test`. The suite compiles the examples and type-error cases, runs the tutorial, and checks the packed package from an empty consumer project. See the [reference](docs/reference.md) for public exports.
 
 Run `npm run test:proof` after building to install the archive in a disposable app. The same orders run in memory and on local Convex. The test restarts the backend with outstanding work and checks recovery. The CLI can download a local backend on the first run.
+
+Run `npm run test:stress` to replay ten deterministic workloads with recording disabled, enabled and failing. It also checks concurrent submissions in memory, worker timing, capture bounds and latency against the verified 0.2.0 archive. By default the script downloads that archive from GitHub before measurement. For an offline run set `TYPEBOUND_BASELINE` to a local copy of `typebound-0.2.0.tgz`. The script checks the same SHA-256 in both cases. Run `npm run test:proof` for the matching concurrent submissions on local Convex.

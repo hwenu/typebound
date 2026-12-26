@@ -197,6 +197,7 @@ export const restart = internalAction({
     for (const row of await ctx.runQuery(ledger.history.list, { actionPrefix: "desk" }))
       equal(row.gave, { number: 1 }, "only the receipt, never a live ticket")
     equal(final.entries, ["declined", "reserved", "reserved", "reserved"], "one write per intent")
-    return "Recovered stale lease and " + (backlog - 1) + " waiting jobs without reprinting."
+    const storms = await ctx.runAction(internal.storm.run, {})
+    return "Recovered stale lease and " + (backlog - 1) + " waiting jobs without reprinting. " + storms
   },
 })

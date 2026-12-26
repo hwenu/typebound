@@ -1,4 +1,4 @@
-import { fields, job, save, typebound, type Ports } from "typebound"
+import { fields, job, save, typebound, type Observer, type Ports } from "typebound"
 
 export const print = job("desk.print", fields({ book: "string" }))
 export type Order = {
@@ -46,10 +46,16 @@ export function desk<T>(write: (tx: T, kind: string) => Promise<void>) {
     receipt: fields({}),
   })
   const modules = [{ name: "desk", actions: [reserve, cancel] }]
-  async function submit(tx: T, call: Order, store: Required<Pick<Ports<T, T>, "history" | "enqueue">>) {
+  async function submit(
+    tx: T,
+    call: Order,
+    store: Required<Pick<Ports<T, T>, "history" | "enqueue">>,
+    observe?: Observer,
+  ) {
     let steps = 0
     const app = compose({
       modules,
+      observe,
       ports: {
         who: () => call.person,
         now: () => 0,

@@ -60,6 +60,7 @@ try {
     HOME: home,
     PATH: dirname(process.execPath) + ":" + process.env.PATH,
     CONVEX_AGENT_MODE: "anonymous",
+    CONVEX_TMPDIR: dir,
   }
   const args = ["node_modules/convex/bin/main.js", "dev", "--once", "--tail-logs", "disable"]
   const cache = process.env.TYPEBOUND_CONVEX_BINARIES
