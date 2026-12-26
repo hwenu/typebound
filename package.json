@@ -5,7 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "license": "UNLICENSED",
-  "repository": "github:thefinalb055/typebound",
+  "repository": "github:hwenu/typebound",
   "files": [
     "dist",
     "docs/*.md"
