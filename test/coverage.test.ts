@@ -172,3 +172,74 @@ test("invalid wire observations cannot claim a success", async () => {
     assert.deepEqual(report.issues, ["unknown"])
   }
 })
+
+test("contradictory steps, terminal stages and job counts give no coverage credit", async () => {
+  const { call, tape, manifest } = desk()
+  await call("ok")
+  await call("held")
+  await call("wrong")
+  const [done, veto, counted] = tape.snapshot().records
+  assert(done?.outcome === "done" && veto?.outcome === "refused" && counted?.outcome === "refused")
+  assert.equal(coverage(manifest, tape.snapshot()).evidence, "complete")
+  const edits = [
+    { ...veto, steps: veto.steps.map((s) => (s.kind === "event" ? { ...s, completed: 1 } : s)) },
+    { ...veto, steps: done.steps, links: done.links },
+    { ...veto, steps: veto.steps.filter((s) => s.kind !== "guard") },
+    { ...veto, steps: veto.steps.map((s) => (s.kind === "guard" ? { ...s, matched: 0 } : s)) },
+    { ...counted, steps: done.steps, links: done.links },
+    { ...counted, steps: counted.steps.filter((s) => s.kind !== "write") },
+    { ...done, steps: done.steps.map((s) => (s.kind === "write" ? { ...s, failed: 1, completed: 0 } : s)) },
+    { ...done, steps: done.steps.map((s) => (s.kind === "guard" ? { ...s, matched: 1 } : s)) },
+    { ...done, steps: done.steps.filter((s) => s.kind !== "event") },
+    { ...done, steps: done.steps.filter((s) => s.kind !== "reaction") },
+    { ...done, steps: done.steps.filter((s) => s.kind !== "guard") },
+    { ...done, steps: done.steps.filter((s) => s.kind !== "reaction" && s.kind !== "job"), links: [] },
+    { ...done, steps: done.steps.filter((s) => s.kind === "job") },
+    { ...done, links: [] },
+    { ...done, links: [...done.links, ...done.links] },
+    { ...done, stage: "identity" },
+  ]
+  for (const record of edits) {
+    const snapshot = JSON.parse(JSON.stringify({ records: [record], dropped: 0 }))
+    const report = coverage(manifest, snapshot)
+    assert.deepEqual(report.issues, ["unknown"], JSON.stringify(record))
+    assert.equal(report.hit, 0)
+  }
+})
+
+test("correlated repeated effects and a counted refusal work with history disabled", async () => {
+  const { compose, action, when, guard } = typebound()
+  const tape = memoryObserver()
+  const ready = event("ready", fields({}))
+  const ticket = job("ticket", fields({}))
+  const send = action({
+    name: "dispatch",
+    needs: "anyone",
+    input: fields({ held: "boolean" }),
+    reads: () => null,
+    refuse: [["review", ({ input }) => input.held, () => [ticket.enqueue({})]]],
+    effects: [ready, ticket],
+    change: () => [ready.emit({}), ready.emit({}), ticket.enqueue({})],
+    receipt: fields({}),
+  })
+  const app = compose({
+    observe: tape.observe,
+    modules: [
+      {
+        name: "desk",
+        actions: [send],
+        guards: [guard(ready, "late", () => false)],
+        reactions: [when(ready, { effects: [ticket], change: () => [ticket.enqueue({})] })],
+      },
+    ],
+    ports: { who: () => null, now: () => 1, enqueue: () => {} },
+  })
+  for (const held of [true, false]) await app.run(send, {}, { input: { held } })
+  const snapshot = tape.snapshot()
+  const [no, yes] = snapshot.records
+  assert(no?.outcome === "refused" && no.stage === "enqueue" && no.counted && no.history === "disabled")
+  assert(yes?.outcome === "done" && yes.links.length === 3 && yes.links.every((link) => link.job === null))
+  const report = coverage(app.describe({ format: "manifest" }), snapshot)
+  assert.deepEqual(report.issues, [])
+  assert.deepEqual(report.operations[0]?.misses, ["guard:late:blocked"])
+})

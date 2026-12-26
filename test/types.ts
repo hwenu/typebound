@@ -193,3 +193,17 @@ export function access(record: Observation) {
   }
   return []
 }
+
+export function terminal(record: Observation) {
+  if (record.outcome === "done") {
+    // @ts-expect-error a fresh success ended at presentation
+    const premature: Observation = { ...record, stage: "identity" }
+    return premature
+  }
+  if (record.outcome === "refused" && record.source === "guard") {
+    // @ts-expect-error a veto cannot enqueue a job
+    const applied: Observation = { ...record, links: [{ name: "mail", job: null }] }
+    return applied
+  }
+  return record
+}

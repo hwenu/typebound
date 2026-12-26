@@ -113,21 +113,56 @@ type WakeRecord = Readonly<
 
 export type Candidate = Envelope & (ActionRecord | ViewRecord | DeliveryRecord | WakeRecord)
 type Person = "authenticated" | "anonymous"
-type Completed = "shown" | "missing" | "done" | "already" | "otherTerms" | "refused"
+type Completed =
+  | { outcome: "shown"; stage: "show" | "hints" }
+  | { outcome: "missing"; stage: "show" }
+  | { outcome: "done" | "already"; stage: "result" }
+  | { outcome: "otherTerms"; stage: "history" }
+  | { outcome: "refused"; source: "replay"; stage: "history" }
+  | { outcome: "refused"; source: "guard"; stage: "guard"; links: readonly [] }
+  | { outcome: "refused"; source: "rule"; counted: false; stage: "rule"; links: readonly [] }
+  | { outcome: "refused"; source: "rule"; counted: true; stage: "record" | "write" | "enqueue" | "schedule" }
 type Access =
   | { kind: "wake" | "delivery" }
   | (Failure & ({ kind: "action" } | { kind: "system" } | { kind: "view" }))
-  | { kind: "action" | "view"; outcome: "signedOut"; identity: "missing"; policy: "skipped" }
-  | { kind: "action" | "view"; outcome: "denied"; identity: Person; policy: "denied" }
-  | { kind: "system"; outcome: "denied"; identity: "authenticated"; policy: "skipped" }
-  | { kind: "system"; outcome: Completed; identity: "system"; policy: "skipped" }
-  | { kind: "action" | "view"; outcome: Completed; identity: Person; policy: "allowed" | "skipped" }
+  | { kind: "action" | "view"; outcome: "signedOut"; stage: "identity"; identity: "missing"; policy: "skipped" }
+  | { kind: "action" | "view"; outcome: "denied"; stage: "policy"; identity: Person; policy: "denied" }
+  | { kind: "system"; outcome: "denied"; stage: "identity"; identity: "authenticated"; policy: "skipped" }
+  | (Completed & { kind: "system"; identity: "system"; policy: "skipped" })
+  | (Completed & { kind: "action" | "view"; identity: Person; policy: "allowed" | "skipped" })
 
 export type Observation = Candidate & Readonly<Access>
+
+function reached(row: ActionRecord | ViewRecord) {
+  switch (row.outcome) {
+    case "threw":
+      return true
+    case "signedOut":
+      return row.stage === "identity"
+    case "denied":
+      return row.stage === (row.kind === "system" ? "identity" : "policy")
+    case "shown":
+      return row.stage === "show" || row.stage === "hints"
+    case "missing":
+      return row.stage === "show"
+    case "done":
+    case "already":
+      return row.stage === "result"
+    case "otherTerms":
+      return row.stage === "history"
+    case "refused":
+      if (row.source === "replay") return row.stage === "history"
+      if (!row.counted) return row.stage === row.source && Array.isArray(row.links) && !row.links.length
+      return row.history === "stored"
+        ? row.stage === "record"
+        : ["write", "enqueue", "schedule"].includes(row.stage)
+  }
+}
 
 // The same refinement applies to captured records and imported test evidence.
 export function consistentAccess(row: Candidate): row is Observation {
   if (row.kind === "delivery" || row.kind === "wake" || row.outcome === "threw") return true
+  if (!reached(row)) return false
   if (row.kind === "system") {
     return (
       row.policy === "skipped" &&

@@ -49,6 +49,7 @@ function step(value: unknown) {
     !record(value) ||
     typeof value.name !== "string" ||
     !count(value.attempted) ||
+    !value.attempted ||
     !count(value.completed) ||
     !count(value.failed) ||
     value.completed + value.failed > value.attempted
@@ -74,6 +75,37 @@ function step(value: unknown) {
         count(value.via.index)))
   )
 }
+// A veto ends at the proposal. A rule can run only its count steps.
+// Missing rows are possible after truncation, but contradictory rows never are.
+function coherent(r: ActionRecord) {
+  const jobs = new Map<string, number>()
+  let matched = 0,
+    changed = false
+  for (const s of r.steps) {
+    if (s.kind === "job") jobs.set(s.name, (jobs.get(s.name) ?? 0) + s.completed)
+    if (r.outcome === "threw") continue
+    const proposed = r.outcome === "refused" && r.source === "guard" && s.kind === "event"
+    if (s.failed || s.completed !== (proposed ? 0 : s.attempted)) return false
+    if ((s.kind === "guard" || s.kind === "rule") && s.matched) {
+      if (r.outcome !== "refused" || s.kind !== r.source || s.name !== r.reason) return false
+      matched += s.matched
+    }
+    if (r.outcome !== "refused" || s.kind === "rule") continue
+    if (r.source === "guard" && (s.kind === "guard" || proposed)) continue
+    if (!r.counted || !(s.kind === "write" || s.kind === "job") || s.via) return false
+    changed = true
+  }
+  if (r.outcome === "refused" && r.source !== "replay") {
+    if (matched > 1 || (!r.truncated && (!matched || r.counted !== changed))) return false
+  }
+  for (const { name } of r.links) {
+    const remaining = jobs.get(name)
+    if (!remaining) return false
+    jobs.set(name, remaining - 1)
+  }
+  return !!r.truncated || [...jobs.values()].every((n) => n === 0)
+}
+
 function decision(r: ActionRecord, history: boolean) {
   if (
     (r.history !== "disabled") !== history ||
@@ -89,6 +121,7 @@ function decision(r: ActionRecord, history: boolean) {
     !r.links.every((l) => record(l) && only(l, "name job") && typeof l.name === "string" && link(l.job))
   )
     return false
+  if (!coherent(r)) return false
   const empty = !r.steps.length && !r.links.length && !r.truncated
   switch (r.outcome) {
     case "already":
@@ -154,7 +187,7 @@ export function usable(r: Observation, history: boolean) {
       )
     if (r.stage !== "report" && !(r.stage === "schedule" && r.outcome === "waiting")) return false
     if (r.carrier !== "done" && r.carrier !== "retry") return false
-    if (r.outcome === "stale" || r.outcome === "rejected") return r.report === r.outcome
+    if (r.outcome === "stale" || r.outcome === "rejected") return r.report === r.outcome && r.waitMs === null
     if (r.report !== "done" && r.report !== "already") return false
     if (r.outcome === "waiting") return r.carrier === "retry" && count(r.waitMs) && r.waitMs > 0
     return (

@@ -57,14 +57,30 @@ function declared(m: Manifest, op: Extract<Operation, { kind: "action" }>, r: At
     if (step.kind === "reaction")
       return reactions.some((x) => x.module === step.module && x.index === step.index && x.event === step.name)
     const via = step.via
+    if (
+      via &&
+      !r.truncated &&
+      !r.steps.some((s) => s.kind === "reaction" && s.module === via.module && s.index === via.index)
+    )
+      return false
     const owner = via ? reactions.find((x) => x.module === via.module && x.index === via.index) : op
     return (
       owner?.effects.includes(step.name) && m.effects.some((e) => e.name === step.name && e.kind === step.kind)
     )
   }
   if (!r.steps.every(registered)) return false
-  if (r.links.some((link) => !r.steps.some((s) => s.kind === "job" && s.name === link.name && s.completed)))
-    return false
+  if (!r.truncated && r.outcome !== "threw") {
+    function paired(binding: (typeof guards)[number] | (typeof reactions)[number]) {
+      const kind = "reason" in binding ? "guard" : "reaction"
+      const proposed = r.steps.find((s) => s.kind === "event" && s.name === binding.event)?.attempted ?? 0
+      const runs =
+        r.steps.find((s) => s.kind === kind && s.module === binding.module && s.index === binding.index)
+          ?.attempted ?? 0
+      // A veto may interrupt guard evaluation. Reactions start only after all guards pass.
+      return r.outcome === "done" ? runs === proposed : runs <= proposed
+    }
+    if (!guards.every(paired) || !reactions.every(paired)) return false
+  }
   if (r.outcome !== "refused") return true
   return r.source === "guard"
     ? guards.some((g) => g.reason === r.reason)

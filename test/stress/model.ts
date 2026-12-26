@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert"
 import { fields, job, typebound, type Observer, observerStats } from "typebound"
 import { carrier, carriersFor, claimDelivery, finishDelivery, retryPolicy } from "typebound/durable"
-import { memory, memoryObserver, type MemoryTx } from "typebound/testing"
+import { coverage, memory, memoryObserver, type MemoryTx } from "typebound/testing"
 
 type Data = { placed: number; misses: number }
 type Tx = MemoryTx<Data>
@@ -74,7 +74,15 @@ function fixture(observe?: Observer) {
     db.transaction((tx) => app.run(order, tx, { request: r.request, scope: r.scope, input: { sku: r.sku } }))
   const look = (scope: string) => db.transaction((tx) => app.look(status, tx, { input: {}, scope }))
   const carry = (id: string) => db.carry(id, host.time, registry, { observe })
-  return { place, look, carry, accepted, db, host }
+  return {
+    place,
+    look,
+    carry,
+    accepted,
+    db,
+    host,
+    manifest: app.describe({ format: "manifest", carriers: registry }),
+  }
 }
 
 // The model uses plain business terms and counters. It never reads observations, hashes
@@ -139,9 +147,10 @@ async function sequence(seed: number, mode: Mode) {
           }
         : undefined
   const visited = new Set<string>()
+  const first = fixture(observe)
   // Ten independent stores per seed keep copy-on-commit snapshots small and shake out accidental shared state.
   for (let store = 0; store < 10; store++) {
-    const f = fixture(observe)
+    const f = store === 0 ? first : fixture(observe)
     const m = model()
     for (let step = 0; step < 100; step++) {
       const label = JSON.stringify({ seed, mode, store, step })
@@ -223,7 +232,11 @@ async function sequence(seed: number, mode: Mode) {
     assert.equal(stats.attempts, 1000)
     assert.equal(stats.failed, mode === "failing" ? 1000 : 0)
   }
-  if (mode === "capture") assert.equal(log.snapshot().records.length, 1000)
+  if (mode === "capture") {
+    const snapshot = log.snapshot()
+    assert.equal(snapshot.records.length, 1000)
+    assert.deepEqual(coverage(first.manifest, snapshot).issues, [], "invalid evidence for seed " + seed)
+  }
 }
 for (const mode of ["disabled", "capture", "failing"] satisfies Mode[]) {
   for (const seed of seeds) await sequence(seed, mode)
