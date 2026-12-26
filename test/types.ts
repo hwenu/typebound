@@ -1,0 +1,84 @@
+// Compile only. Each rejected expression is an independent public API guarantee.
+import { event, fields, job, permission, save, typebound, type Reasons } from "typebound"
+type Catalog = { titles: string[] }
+const { action, view, write, guard, when, compose } = typebound<Catalog>()
+const borrow = permission("loans.borrow")
+const pick = fields({ id: "string" })
+const out = event("loans.out", pick)
+const send = job("notify", pick)
+const take = write("take", (books, id: string) => {
+  books.titles.push(id)
+  return { id }
+})
+const missing = write("missing", () => ({}))
+const checkout = action({
+  name: "loans.checkout",
+  needs: borrow,
+  input: pick,
+  receipt: pick,
+  reads: (db, { input }) => db.titles.includes(input.id),
+  refuse: [["unavailable", ({ facts }) => !facts]],
+  effects: [take, out, send],
+  change: ({ input }) => [save(take(input.id)), out.emit(input), send.enqueue(input)],
+})
+const blocked = guard(out, "reserved", (_, { payload }) => payload.id === "x")
+const loans = { name: "loans", actions: [checkout], guards: [blocked] }
+const ports = {
+  who: () => "reader",
+  now: () => 5,
+  may: (): { kind: "yes" } => ({ kind: "yes" }),
+  enqueue: () => {},
+}
+const app = compose({ modules: [loans], permissions: [borrow], ports })
+const store = { titles: [] }
+const check = app.run(checkout, store, { input: { id: "ok" } })
+type All = Extract<Awaited<typeof check>, { kind: "refused" }>["because"]
+type Assert<T extends true> = T
+type Equal<A, B> = [A, B] extends [B, A] ? true : false
+export type Test = [
+  Assert<Equal<Reasons<typeof checkout>, "unavailable">>,
+  Assert<Equal<All, "unavailable" | "reserved">>,
+  Assert<Equal<Extract<Awaited<typeof check>, { kind: "done" | "already" }>["id"], string>>,
+]
+// @ts-expect-error a number cannot stand in for the book ID
+out.emit({ id: 3 })
+// @ts-expect-error subscribe using the event, never a string
+when("loans.ouut", { effects: [], change: () => [] })
+// @ts-expect-error inferred payload cannot be reinterpreted as a number
+guard(out, "bad", (_, { payload }: { payload: { id: number } }) => payload.id > 2)
+// @ts-expect-error permission names must be declared tokens
+view({ name: "x.bad", input: pick, needs: "loans.borow", show: () => true })
+// @ts-expect-error missing permission registration
+compose({ modules: [loans], ports })
+// @ts-expect-error duplicate action in a literal module
+compose({ modules: [{ name: "loans", actions: [checkout, checkout] }], permissions: [borrow], ports })
+// @ts-expect-error duplicate module
+compose({ modules: [{ name: "x" }, { name: "x" }], permissions: [borrow], ports })
+// @ts-expect-error wrong action input
+app.run(checkout, store, { input: { id: 4 } })
+// @ts-expect-error wrong job payload
+send.enqueue({ id: false })
+action({
+  name: "x.one",
+  input: pick,
+  needs: "anyone",
+  reads: () => null,
+  refuse: [],
+  effects: [],
+  // @ts-expect-error change references a write absent from effects
+  change: () => [take("b")],
+  receipt: fields({}),
+})
+action({
+  name: "x.two",
+  input: pick,
+  needs: "anyone",
+  reads: () => null,
+  refuse: [],
+  effects: [missing],
+  // @ts-expect-error missing ID in the saved value
+  change: () => [save(missing(null))],
+  receipt: pick,
+})
+// @ts-expect-error reactions cannot emit events
+when(out, { effects: [out], change: () => [out.emit({ id: "a" })] })

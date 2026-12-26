@@ -1,0 +1,190 @@
+import type { Action } from "./action.js"
+import type { Effect, Key } from "./effects.js"
+import { label, type Answer, type Call, type Header, type Operation, type Ports, type Probe } from "./host.js"
+import type { Guard, Reaction } from "./rules.js"
+import { named, TypeboundError, type Data } from "./schema.js"
+import type { Listing, View } from "./view.js"
+
+export type Module<R, W> = {
+  name: string
+  actions?: readonly Operation[]
+  views?: readonly Listing[]
+  guards?: readonly Guard<R>[]
+  reactions?: readonly Reaction<W>[]
+}
+type Names = readonly { name: string }[]
+type Duplicates<T extends Names, Seen extends string = never> = T extends readonly [
+  infer H extends { name: string },
+  ...infer Tail extends Names,
+]
+  ? string extends H["name"]
+    ? never
+    : H["name"] extends Seen
+      ? H["name"]
+      : Duplicates<Tail, Seen | H["name"]>
+  : never
+type List<T, K extends PropertyKey> = T extends Record<K, infer L extends Names> ? L : []
+type Flatten<M extends Names> = M extends readonly [infer H, ...infer T extends Names]
+  ? [...List<H, "actions">, ...List<H, "views">, ...Flatten<T>]
+  : []
+type Dup<M extends Names, P extends Names> = Duplicates<M> | Duplicates<P> | Duplicates<Flatten<M>>
+export type All<M extends Names> = List<M[number], "actions">[number] | List<M[number], "views">[number]
+type RequiredPermissions<M extends Names> = Exclude<Extract<All<M>, Header>["needs"], string>
+type Missing<M extends Names, P extends Names> = Exclude<RequiredPermissions<M>["name"], P[number]["name"]>
+type Valid<M extends Names, P extends Names> = [Dup<M, P>] extends [never]
+  ? [Missing<M, P>] extends [never]
+    ? unknown
+    : { "Unregistered permission": Missing<M, P> }
+  : { "Duplicate name": Dup<M, P> }
+
+type EventNames<A extends Operation> = Extract<A["effects"][number], { kind: "event" }>["name"]
+type GuardReasons<M, E extends string> = M extends { guards: readonly (infer G)[] }
+  ? G extends { event: { name: E }; reason: infer Why extends string }
+    ? Why
+    : never
+  : never
+export type Reasons<A extends Operation, M extends readonly unknown[] = []> =
+  A["reasons"][number] | GuardReasons<M[number], EventNames<A>>
+
+type Configuration<R, W extends R, M extends readonly Module<R, W>[], P extends readonly Key<"permission">[]> = {
+  modules: M
+  permissions?: P
+  ports: Ports<R, W>
+  testing?: Probe
+} & Valid<NoInfer<M>, NoInfer<P>>
+
+function fail(message: string): never {
+  throw new TypeboundError("composition", message)
+}
+
+function unique<T extends { name: string }>(entries: readonly T[]) {
+  const index = new Map<string, T>()
+  for (const item of entries) {
+    named(item.name)
+    if (index.has(item.name)) fail("Duplicate name " + item.name)
+    index.set(item.name, item)
+  }
+  return index
+}
+
+function checkEffects(effects: readonly Effect[], seen: Map<string, Effect>, queue: boolean) {
+  for (const item of unique(effects).values()) {
+    const existing = seen.get(item.name)
+    if (existing && existing.key !== item.key) fail("Conflicting declarations for " + item.name)
+    if (item.kind === "job" && !queue) fail("Missing queue for " + item.name)
+    seen.set(item.name, item)
+  }
+}
+
+export function assembler<R, W extends R>() {
+  return function compose<
+    const M extends readonly Module<R, W>[],
+    const P extends readonly Key<"permission">[] = [],
+  >(config: Configuration<R, W, M, P>) {
+    return assemble<R, W, M>(config)
+  }
+}
+export type Application<R, W extends R, M extends readonly Module<R, W>[]> = ReturnType<typeof assemble<R, W, M>>
+export function assemble<R, W extends R, M extends readonly Module<R, W>[]>(config: {
+  modules: M
+  ports: Ports<R, W>
+  permissions?: readonly Key<"permission">[]
+  testing?: Probe
+}) {
+  const { testing } = config
+  const ports = Object.freeze({ ...config.ports })
+  const modules = config.modules.map((m) => ({
+    name: m.name,
+    actions: [...(m.actions ?? [])],
+    views: [...(m.views ?? [])],
+    guards: [...(m.guards ?? [])],
+    reactions: [...(m.reactions ?? [])],
+  }))
+  unique(modules)
+  const permissions = unique(config.permissions ?? [])
+  const actions = modules.flatMap((m) => m.actions ?? [])
+  const views = modules.flatMap((m) => m.views ?? [])
+  const guards = modules.flatMap((m) => m.guards ?? [])
+  const reactions = modules.flatMap((m) => m.reactions ?? [])
+  const ops = unique<Header>([...actions, ...views])
+  const effects = new Map<string, Effect>()
+  const env = { ports, testing, guards, reactions }
+  function installed(op: Header) {
+    if (ops.get(op.name) !== op) fail("Operation is not installed: " + op.name)
+  }
+  for (const op of ops.values()) {
+    const need = op.needs
+    if (typeof need !== "string" && permissions.get(need.name)?.key !== need.key)
+      fail("Unregistered permission for " + op.name)
+    if (typeof need === "string" && !["anyone", "yourself", "system", "membership"].includes(need))
+      fail("Unknown permission for " + op.name)
+    if ((typeof need !== "string" || need === "membership") && !ports.may) fail("Missing policy for " + op.name)
+  }
+  for (const v of views) for (const target of v.may) installed(target)
+  for (const op of actions) checkEffects(op.effects, effects, !!ports.enqueue)
+  for (const rule of [...guards, ...reactions]) {
+    if (effects.get(rule.event.name)?.key !== rule.event.key) fail("No matching emitter for " + rule.event.name)
+  }
+  for (const rule of reactions) {
+    if (rule.effects.some((e) => e.kind === "event")) fail("A reaction cannot emit events")
+    checkEffects(rule.effects, effects, !!ports.enqueue)
+  }
+  const codes = new Map<Operation, Set<string>>()
+  for (const op of actions) {
+    const checks = guards.filter((g) => op.effects.some((e) => e.key === g.event.key))
+    const reasons = [...op.reasons, ...checks.map((g) => g.reason)]
+    unique(reasons.map((name) => ({ name })))
+    codes.set(op, new Set(reasons))
+  }
+
+  type Registered = { name: All<M>["name"] }
+  function declared<A extends Operation>(op: A, code: string): code is Reasons<A, M> {
+    return codes.get(op)?.has(code) === true
+  }
+  async function execute<A extends Operation & Registered, I extends Data, O extends Data>(
+    op: A & Pick<Action<R, W, I, O>, "invoke">,
+    tx: W,
+    call: Call<NoInfer<I>>,
+    system: boolean,
+  ): Promise<Answer<O, Reasons<A, M>>> {
+    installed(op)
+    const answer = await op.invoke(tx, env, call, system)
+    if (answer.kind !== "refused") return answer
+    const { because } = answer
+    if (!declared(op, because)) throw new TypeboundError("receipt", "Unknown refusal for " + op.name)
+    return { ...answer, because }
+  }
+  function run<A extends Operation & Registered, I extends Data, O extends Data>(
+    op: A & Pick<Action<R, W, I, O>, "invoke">,
+    tx: W,
+    call: Call<NoInfer<I>>,
+  ) {
+    return execute<A, I, O>(op, tx, call, false)
+  }
+  function system<A extends Operation & Registered, I extends Data, O extends Data>(
+    op: A & Pick<Action<R, W, I, O>, "invoke"> & { needs: "system" },
+    tx: W,
+    call: Call<NoInfer<I>>,
+  ) {
+    return execute<A, I, O>(op, tx, call, true)
+  }
+  function look<I extends Data, T>(view: View<R, W, I, T> & Registered, db: R, call: Call<NoInfer<I>>) {
+    installed(view)
+    return view.inspect(db, ports, call, testing)
+  }
+  function describe() {
+    return modules.map((m) => ({
+      module: m.name,
+      actions: (m.actions ?? []).map((a) => ({
+        name: a.name,
+        needs: label(a.needs),
+        refusals: [...(codes.get(a) ?? [])],
+        effects: a.effects.map((e) => ({ kind: e.kind, name: e.name })),
+      })),
+      views: (m.views ?? []).map((v) => ({ name: v.name, needs: label(v.needs), may: v.may.map((a) => a.name) })),
+      guards: (m.guards ?? []).map((g) => ({ event: g.event.name, reason: g.reason })),
+      reactions: (m.reactions ?? []).map((r) => ({ event: r.event.name, effects: r.effects.map((e) => e.name) })),
+    }))
+  }
+  return { run, system, look, describe, modules: config.modules }
+}

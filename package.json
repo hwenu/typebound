@@ -1,0 +1,43 @@
+{
+  "name": "typebound",
+  "version": "0.1.0",
+  "description": "Declare typed operations, permissions, refusals and events in TypeScript.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "UNLICENSED",
+  "repository": "github:thefinalb055/typebound",
+  "files": [
+    "dist",
+    "docs/*.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./convex": {
+      "types": "./dist/convex.d.ts",
+      "import": "./dist/convex.js"
+    }
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "check": "node scripts/check.mjs",
+    "test": "npm run build && npm run check && node --test test/*.test.ts test/*.test.mjs && node scripts/consumer.mjs"
+  },
+  "peerDependencies": {
+    "convex": "^1.52.0"
+  },
+  "peerDependenciesMeta": {
+    "convex": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "convex": "1.52.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
+  }
+}

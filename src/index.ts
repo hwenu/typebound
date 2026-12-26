@@ -1,0 +1,30 @@
+export { fields, TypeboundError, type Schema } from "./schema.js"
+export { event, job, permission, save } from "./effects.js"
+import { actions } from "./action.js"
+import { views } from "./view.js"
+import { writes } from "./effects.js"
+import { guards, reactions } from "./rules.js"
+import { assembler } from "./compose.js"
+
+type Library<R, W extends R> = {
+  action: ReturnType<typeof actions<R, W>>
+  view: ReturnType<typeof views<R, W>>
+  write: ReturnType<typeof writes<W>>
+  guard: ReturnType<typeof guards<R>>
+  when: ReturnType<typeof reactions<W>>
+  compose: ReturnType<typeof assembler<R, W>>
+}
+
+export function typebound<R, W extends R = R>(): Library<R, W> {
+  return {
+    action: actions<R, W>(),
+    view: views<R, W>(),
+    write: writes<W>(),
+    guard: guards<R>(),
+    when: reactions<W>(),
+    compose: assembler<R, W>(),
+  }
+}
+export type { Ports, Actor, Answer, Entry } from "./host.js"
+export type { Reasons } from "./compose.js"
+export { machine } from "./machine.js"
