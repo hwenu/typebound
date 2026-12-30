@@ -1,4 +1,5 @@
 import { app, create, event, fixed, machine, operation, read, record, role, start, text, thing } from "typebound"
+import type { Work } from "./types.ts"
 import { sqlite } from "typebound/sqlite"
 
 const lead = role("lead", { agent: true })
@@ -23,53 +24,11 @@ export const factory = app({
         done: {},
         outdated: {},
       }),
-      operations: {
-        plan: create(Job, {
-          does: "Open a change request.",
-          who: lead,
-          input: { brief: text },
-          sets: { brief: "input", report: fixed("Pending"), patch: fixed("Pending"), proof: fixed("Pending") },
-          emits: event("Planned", Job),
-        }),
-        inspected: operation(Job, {
-          does: "Hand source findings to the engineer.",
-          who: scout,
-          input: { report: text },
-          sets: { report: "input" },
-          emits: event("Inspected", Job),
-        }),
-        proposed: operation(Job, {
-          does: "Submit one patch for checking.",
-          who: engineer,
-          input: { patch: text },
-          sets: { patch: "input" },
-          emits: event("Proposed", Job),
-        }),
-        verified: operation(Job, {
-          does: "Record passing checks.",
-          who: reviewer,
-          input: { proof: text },
-          sets: { proof: "input" },
-          emits: event("Verified", Job),
-        }),
-        approve: operation(Job, {
-          does: "Authorize this exact patch.",
-          who: owner,
-          emits: event("Approved", Job),
-        }),
-        applied: operation(Job, { does: "Confirm the file was saved.", who: lead, emits: event("Applied", Job) }),
-        stale: operation(Job, { does: "Reject a changed file.", who: lead, emits: event("Outdated", Job) }),
-        cancel: operation(Job, {
-          does: "Close without changing source.",
-          who: owner,
-          emits: event("Cancelled", Job),
-        }),
-      },
+      operations: jobOperations(),
       reads: {
-        board: read(Job, {
-          does: "List work and evidence.",
+        lookup: read(Job, {
+          does: "Find one request and its evidence.",
           who: owner,
-          where: {},
           shows: ["brief", "report", "patch", "proof"],
         }),
       },
@@ -82,12 +41,37 @@ export function openBoard(path: string) {
   const live = start(factory, { store })
   const as = (name: string) => live.as({ id: name, roles: [name] }).job
   const ownerJobs = as("owner")
-  async function list() {
-    const jobs = await ownerJobs.board()
-    if (!jobs.ok) throw new Error(jobs.error.tag)
-    return jobs.found
+
+  async function get(id: string) {
+    const result = await ownerJobs.lookup(id)
+    if (!result.ok) throw new Error(result.error.tag)
+    return result
   }
+
+  // The single-owner host needs every job for recovery. Public collection reads stop at 200.
+  async function list(): Promise<Work[]> {
+    const rows = await store.transaction((tx) =>
+      tx.find(Job.name, {
+        match: { scope: "" },
+        order: ["since", "newest"],
+        limit: Number.MAX_SAFE_INTEGER,
+      }),
+    )
+    return rows.map(({ id, state, brief, report, patch, proof }) => {
+      if (
+        typeof state !== "string" ||
+        typeof brief !== "string" ||
+        typeof report !== "string" ||
+        typeof patch !== "string" ||
+        typeof proof !== "string"
+      )
+        throw new TypeError("Invalid stored job " + id)
+      return { id, state, brief, report, patch, proof }
+    })
+  }
+
   return {
+    get,
     list,
     lead: as("lead"),
     scout: as("scout"),
@@ -95,5 +79,50 @@ export function openBoard(path: string) {
     reviewer: as("reviewer"),
     owner: ownerJobs,
     close: store.close,
+  }
+}
+
+function jobOperations() {
+  return {
+    plan: create(Job, {
+      does: "Open a change request.",
+      who: lead,
+      input: { brief: text },
+      sets: { brief: "input", report: fixed("Pending"), patch: fixed("Pending"), proof: fixed("Pending") },
+      emits: event("Planned", Job),
+    }),
+    inspected: operation(Job, {
+      does: "Hand source findings to the engineer.",
+      who: scout,
+      input: { report: text },
+      sets: { report: "input" },
+      emits: event("Inspected", Job),
+    }),
+    proposed: operation(Job, {
+      does: "Submit one patch for checking.",
+      who: engineer,
+      input: { patch: text },
+      sets: { patch: "input" },
+      emits: event("Proposed", Job),
+    }),
+    verified: operation(Job, {
+      does: "Record passing checks.",
+      who: reviewer,
+      input: { proof: text },
+      sets: { proof: "input" },
+      emits: event("Verified", Job),
+    }),
+    approve: operation(Job, {
+      does: "Authorize this exact patch.",
+      who: owner,
+      emits: event("Approved", Job),
+    }),
+    applied: operation(Job, { does: "Confirm the file was saved.", who: lead, emits: event("Applied", Job) }),
+    stale: operation(Job, { does: "Reject a changed file.", who: lead, emits: event("Outdated", Job) }),
+    cancel: operation(Job, {
+      does: "Close without changing source.",
+      who: owner,
+      emits: event("Cancelled", Job),
+    }),
   }
 }

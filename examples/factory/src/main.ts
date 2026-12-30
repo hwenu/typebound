@@ -21,8 +21,8 @@ async function drive(id: string) {
   busy.add(id)
   try {
     for (;;) {
-      const job = (await board.list()).find((j) => j.id === id)
-      if (!job || !["inspect", "build", "check", "approved"].includes(job.state)) break
+      const job = await board.get(id)
+      if (!pending(job.state)) break
       await advance(job)
     }
   } catch (error) {
@@ -113,5 +113,9 @@ const server = createServer(async (req, res) => {
 })
 server.listen(port, "127.0.0.1", async () => {
   console.log("AG Chat running at " + origin)
-  for (const job of await board.list()) void drive(job.id)
+  for (const job of await board.list()) if (pending(job.state)) void drive(job.id)
 })
+
+function pending(state: string) {
+  return ["inspect", "build", "check", "approved"].includes(state)
+}

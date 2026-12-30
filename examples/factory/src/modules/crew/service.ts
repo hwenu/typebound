@@ -74,8 +74,8 @@ export function crew(
         context,
       )
       await input.wait(context)
-      const current = (await board.list()).find((j) => j.id === job.id)
-      if (current?.state === "build")
+      const current = await board.get(job.id)
+      if (current.state === "build")
         throw new Error("No patch was produced. Check model configuration or start another request.")
     } finally {
       await harness.close(context)
