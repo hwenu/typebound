@@ -93,15 +93,20 @@ function clean({ _id, _creationTime, ...row }: Record<string, unknown>): Row {
 }
 
 /** Use the narrowest index the search allows. Whatever it doesn't cover is checked row by row. */
-function queriesFor(plan: Layout, db: Reader, table: string, { match, order: [, direction] }: Search) {
+function queriesFor(plan: Layout, db: Reader, table: string, { match, until, order: [, direction] }: Search) {
   const way = direction === "oldest" ? "asc" : "desc"
   const { scope, state, request, thing, subject } = match
   const query = db.query(table)
   if (table === laterTable) return [query.withIndex("byTime").order(way)]
   if (table === historyTable && request !== undefined)
     return [query.withIndex("byRequest", (q) => q.eq("request", request)).order(way)]
-  if (table === historyTable)
-    return [query.withIndex("bySubject", (q) => q.eq("thing", thing).eq("subject", subject)).order(way)]
+  if (table === historyTable) {
+    const history = query.withIndex("bySubject", (q) => {
+      const entries = q.eq("thing", thing).eq("subject", subject)
+      return until?.[0] === "version" ? entries.lte("version", until[1]) : entries
+    })
+    return [history.order(way)]
+  }
   const fields = plan.things.get(table)?.record.fields ?? {}
   const by = lookedUp(fields).find((field) => typeof match[field] === "string")
   if (by) return [query.withIndex(`by_${by}`, (q) => q.eq("scope", scope).eq(by, match[by])).order(way)]

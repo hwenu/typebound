@@ -110,6 +110,28 @@ test("a worker that goes quiet after sending doesn't cause a second send", async
   await agrees(w)
 })
 
+test("a worker returning with no answer can't shorten the next worker's wait", async () => {
+  let looks = 0
+  const w = world({
+    launch: {
+      async send() {
+        w.wait(minutes(11))
+        await w.live.tick()
+        return noAnswer()
+      },
+      look: async () => (++looks === 1 ? noAnswer() : worked({ sandbox: "box-1" })),
+    },
+  })
+  const { run } = await opened(w)
+  await w.live.tick()
+  w.wait(seconds(5))
+  assert.equal(await w.live.tick(), 0)
+  w.wait(seconds(25))
+  assert.equal(await w.live.tick(), 1)
+  assert.equal(await stateOf(w, run), "working")
+  await agrees(w)
+})
+
 test("a call for something that already moved on is never made", async () => {
   const w = world()
   const { task, run } = await opened(w)
