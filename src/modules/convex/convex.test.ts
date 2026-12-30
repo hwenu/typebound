@@ -24,7 +24,9 @@ globalThis.setTimeout = Object.assign(
 
 const load = (path: string) => import(join(folder, path))
 const modules = Object.fromEntries(
-  ["factory", "http", "schema"].map((name) => [`./convex/${name}.ts`, () => load(`convex/${name}.ts`)] as const),
+  ["factory", "http", "sandboxes", "schema"].map(
+    (name) => [`./convex/${name}.ts`, () => load(`convex/${name}.ts`)] as const,
+  ),
 )
 
 async function backend() {
@@ -111,4 +113,36 @@ test("a save that breaks half way is undone by Convex, and the caller hears Brok
   const runMutation = () => Promise.reject(thrown)
   const answer = await live({ runMutation }).ask({ ...plan, actor: { id: "ada", roles: ["manager"] } })
   assert.deepEqual(answer, thrown.data)
+})
+
+test("an outside call that breaks while reaching for Convex counts as no answer", async () => {
+  const broken: string[] = []
+  const { functions } = serve(factory, {
+    at: "factory",
+    who: () => null,
+    onBroken: (error) => broken.push(String(error)),
+    work: {
+      task: { spend: () => ({ spent: 0 }) },
+      run: {
+        cost: async () => ({ cents: 0, tries: 0 }),
+        launch: () => {
+          throw new Error("no such component")
+        },
+      },
+    },
+  })
+  const saved: unknown[] = []
+  const runMutation = async (_: unknown, { made }: { made: { ending: unknown } }) => saved.push(made.ending)
+  const job = {
+    id: "j1",
+    name: "run.launch",
+    how: "send",
+    tries: 1,
+    within: 1_000,
+    sends: { id: "r1" },
+    trace: "0",
+  }
+  await Reflect.get(functions.call, "_handler")({ runMutation }, { job })
+  assert.deepEqual(saved, [{ ending: "noAnswer" }])
+  assert.deepEqual(broken, ["Error: no such component"])
 })

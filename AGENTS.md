@@ -6,4 +6,4 @@ Keep public package imports stable. Use named operations, short guards and one a
 
 Keep expected refusals in the plan. Capture foreign exceptions with ok or okSync and preserve the cause for diagnostics. Never convert a lost response into a definite refusal. Transaction failures must still abort the host transaction.
 
-Custom Oxlint rules live under tools/lint/rules. Keep verification with its fixture or consumer under test. Run bun run test and run bun run test:convex for host changes.
+Custom Oxlint rules live under tools/lint/rules. Keep verification with its fixture or consumer under test. Run bun run test and run bun run test:cloudflare and bun run test:convex for host changes.

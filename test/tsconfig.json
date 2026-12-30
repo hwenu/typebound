@@ -4,5 +4,5 @@
     "noUnusedLocals": false
   },
   "include": [".", "../src/modules/**/*.test.ts"],
-  "exclude": ["proof", "package", "copy-*"]
+  "exclude": ["proof", "package", "cloudflare", "copy-*"]
 }

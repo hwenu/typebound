@@ -114,10 +114,15 @@ async function again(changes: Draft, step: Step, earlier: Row, request: Request,
   if (!operation.creates) {
     const missing = { tag: "NotFound", thing, id }
     if (!now || now["scope"] !== (actor.scope ?? "")) return failed(missing)
-    if (!isTheirs(operation.who, actor, false, now)) return failed(missing, { because: "not theirs" })
+    // Go by who it named when they asked. Handing something over takes your own name off it.
+    const named = operation.who.flatMap(({ field }) => (field === null ? [] : [field]))
+    const then = await fieldsAt(changes, earlier, Number(earlier["version"]) - 1, named)
+    if (!isTheirs(operation.who, actor, false, { ...then, id })) return failed(missing, { because: "not theirs" })
   }
   const fields =
-    now && now["version"] === earlier["version"] ? now : await shownAt(changes, earlier, operation.shows)
+    now && now["version"] === earlier["version"]
+      ? now
+      : await fieldsAt(changes, earlier, Number(earlier["version"]), operation.shows)
   const row = { ...fields, id, state: earlier["to"] }
   return {
     value: { ok: true, ...visible(operation.record, row, [...operation.shows]) },
@@ -125,9 +130,14 @@ async function again(changes: Draft, step: Step, earlier: Row, request: Request,
   }
 }
 
-/** An operation can show fields it didn't set. Find their last change at or before this request. */
-async function shownAt(changes: Draft, earlier: Row, shows: readonly string[]) {
-  const missing = new Set(shows)
+/** What some fields held at an earlier version. Each one's last change up to then is in the history. */
+async function fieldsAt(
+  changes: Draft,
+  { scope, thing, subject }: Row,
+  version: number,
+  names: readonly string[],
+) {
+  const missing = new Set(names)
   const fields: Record<string, unknown> = {}
   function take({ changed, because }: Row) {
     // A late outside answer is recorded in history but never applied to the thing.
@@ -139,9 +149,6 @@ async function shownAt(changes: Draft, earlier: Row, shows: readonly string[]) {
       }
   }
 
-  take(earlier)
-  const { scope, thing, subject } = earlier
-  let version = Number(earlier["version"]) - 1
   while (missing.size && version > 0) {
     const entries = await changes.find(historyTable, {
       match: { scope, thing, subject },

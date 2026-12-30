@@ -44,7 +44,7 @@ So there's no "opened the run but couldn't charge the task". Either both happene
 
 Networks drop answers. Send a `request` id with anything that matters, and sending it again is safe:
 
-- **Same request, same content:** you get the answer to the first one. It doesn't happen again.
+- **Same request, same content:** you get the answer to the first one. It doesn't happen again. That's the answer as it was then, even if the thing has changed or been handed to somebody else since.
 - **Same request, different content:** `RequestReused`. Somebody made a mistake.
 
 The SDK does this by itself. A request that was refused isn't remembered, so you can try it again later.
@@ -89,6 +89,8 @@ Two things can go wrong with timing, and both are covered:
 - **It's no longer wanted when it answers.** The run moved on while the sandbox was starting. Nothing moves, but the answer goes into the history. Something outside is running, and now you know which one.
 
 A call can span several states that all allow its move. Once a state rules it out, coming back doesn't revive it. If your plan lets you cancel and reopen a task, a lookup can still tell you what happened to the old call without charging the reopened task.
+
+With `ifUnsure: "send again"` there's nothing to look up. A call that may have been sent before the task was cancelled isn't sent again. It ends as `noAnswer` in the history, so somebody can check.
 
 ## Deadlines
 
@@ -166,6 +168,7 @@ console.log(await audit({ live, signals, metrics: numbers }))
 | [`src/modules/plan`](../src/modules/plan) | Joins a plan up, finds problems and gaps, reads it back |
 | [`src/modules/run`](../src/modules/run) | Carries the plan out. `perform.ts` is the one place a move is made |
 | [`src/modules/stores`](../src/modules/stores) | Memory and SQLite |
+| [`src/modules/cloudflare`](../src/modules/cloudflare) | The plan inside a Durable Object, and its alarm |
 | [`src/modules/convex`](../src/modules/convex) | Tables and functions for Convex |
 | [`src/modules/reach`](../src/modules/reach) | The ways in: HTTP, the SDK, the command line, agents |
 | [`src/modules/signals`](../src/modules/signals) | Telemetry, and the audit |

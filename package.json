@@ -1,6 +1,6 @@
 {
   "name": "typebound",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "description": "Write down what your app does: its states, operations, errors and events. Get an SDK, an API, a command line, agent tools, tests and telemetry from it.",
   "keywords": [
     "agents",
@@ -13,8 +13,8 @@
     "typed-errors",
     "typescript"
   ],
-  "homepage": "https://github.com/hwenu/typebound#readme",
-  "license": "UNLICENSED",
+  "homepage": "https://www.npmjs.com/package/typebound",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hwenu/typebound.git"
@@ -24,7 +24,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "examples/workflow"
   ],
   "type": "module",
   "sideEffects": false,
@@ -72,6 +73,10 @@
       "types": "./dist/modules/plan/service.d.ts",
       "import": "./dist/modules/plan/service.js"
     },
+    "./cloudflare": {
+      "types": "./dist/modules/cloudflare/service.d.ts",
+      "import": "./dist/modules/cloudflare/service.js"
+    },
     "./convex": {
       "types": "./dist/modules/convex/service.d.ts",
       "import": "./dist/modules/convex/service.js"
@@ -82,6 +87,7 @@
     "prepack": "bun run build",
     "check": "oxfmt --check . && bun run lint && tsc -p examples && tsc -p examples/factory && node test/mistakes.mjs",
     "test": "bun run build && bun run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts src/modules/*/*.test.ts examples/factory/src/modules/*/*.test.ts && node examples/edit-review/main.ts && node test/package/package.mjs",
+    "test:cloudflare": "bun run build && node test/cloudflare.mjs",
     "test:convex": "bun run build && node test/convex.mjs",
     "example": "bun run build && node examples/factory/src/main.ts",
     "format": "oxfmt --write .",

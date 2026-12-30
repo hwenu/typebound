@@ -26,8 +26,7 @@ const headingsIn = (page: string) =>
 for (const [page, folder] of folders) {
   const blocks = blocksIn(page)
   // The deeper pages carry on from the full example.
-  if (page !== "README.md" && page !== "docs/tutorial.md")
-    cpSync("examples/workflow", join(folder, "factory"), { recursive: true })
+  if (page !== "README.md") cpSync("examples/workflow", join(folder, "factory"), { recursive: true })
   const files = writeFiles(blocks, folder)
 
   test(`${page}: every piece of code is a file here, or copied from the example`, () => {
@@ -45,7 +44,7 @@ for (const [page, folder] of folders) {
     const config = {
       extends: "../../examples/tsconfig.json",
       compilerOptions: { noUnusedLocals: false },
-      include: ["."],
+      include: [".", "../support/cloudflare.d.ts"],
     }
     writeFileSync(join(folder, "tsconfig.json"), JSON.stringify(config))
     const { stdout } = spawnSync(

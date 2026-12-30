@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { after, test } from "node:test"
 import {
@@ -333,6 +333,8 @@ test("what is approved doesn't depend on the computer, the layout or the code in
   write("PLAN.md", plan.replaceAll("\n", "\r\n"))
   edit("work.ts", "export", "// Changed.\nexport")
   assert.equal(typebound("check", file).status, 0)
+  symlinkSync(".", join(folder, "linked"))
+  assert.equal(typebound("check", join(folder, "linked/app.ts")).status, 0)
   assert.ok(plan.includes("<summary>1 file</summary>"))
   assert.ok(!/node_modules|dist\/|work\.ts/.test(plan.slice(plan.indexOf("## The files behind it"))))
 })

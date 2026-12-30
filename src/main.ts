@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { okSync } from "#modules/result/service.js"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -28,8 +28,10 @@ async function main([command, file, name]: string[]): Promise<number> {
   return code
 }
 
-async function run(command: string, file: string, name: string | undefined): Promise<Printed> {
-  if (!existsSync(file)) return { code: 2, text: `There is no file at ${file}.` }
+async function run(command: string, given: string, name: string | undefined): Promise<Printed> {
+  if (!existsSync(given)) return { code: 2, text: `There is no file at ${given}.` }
+  // Node loads files by their real path, so a plan reached through a link has to be compared by its own.
+  const file = realpathSync(given)
   const app = await appIn(file).catch((error: unknown) => String(error))
   if (typeof app === "string") return { code: 2, text: `Couldn't load ${relative(process.cwd(), file)}. ${app}` }
   if (!app) return { code: 2, text: `${relative(process.cwd(), file)} doesn't export an app().` }

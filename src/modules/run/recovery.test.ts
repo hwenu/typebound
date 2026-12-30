@@ -166,3 +166,38 @@ test("a quote stays valid throughout a review and revision", async () => {
   assert.deepEqual(lookedUp, [sent[0]?.key])
   assert.equal(good(await ada.task.show(id)).spent, 100)
 })
+
+test("a call that may have gone out before it was cancelled isn't sent again, and isn't forgotten", async () => {
+  const order = outside(Task, {
+    does: "Order the parts.",
+    after: TaskPlanned,
+    gives: { cost: integer },
+    within: minutes(1),
+    ifUnsure: "send again",
+    worked: task.spend,
+    refused: task.finish,
+    noAnswer: task.finish,
+  })
+  const { states, operations } = task.about
+  const shop = app({ name: "shop", things: { task: thing(Task, { states, operations, outside: { order } }) } })
+  let [now, sent] = [0, 0]
+  const signals = collect()
+  const live = start(shop, {
+    store: memory(),
+    clock: () => now,
+    telemetry: [signals],
+    work: { task: { spend, order: { send: async () => ((sent += 1), noAnswer()) } } },
+  })
+  const ada = live.as(people.ada)
+  const { id } = good(await ada.task.plan({ title: "Add search", budget: 500 }))
+  await live.tick()
+  good(await ada.task.cancel(id))
+  now += seconds(6)
+  await live.tick()
+  now += minutes(200)
+  assert.equal(await live.tick(), 0)
+  assert.equal(sent, 1)
+  const last = (await live.history({ thing: "task", id })).at(-1)
+  assert.deepEqual([last?.operation, last?.event, last?.to], ["task.order", "noAnswer", "cancelled"])
+  assert.deepEqual(await audit({ live, signals }), [])
+})

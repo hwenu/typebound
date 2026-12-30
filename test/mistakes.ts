@@ -2,6 +2,7 @@
 // on its own line, and that nothing else in this file fails.
 import { app, create, error, event, group, id, integer, list, machine, match, on, onEach, operation, optional, outside, person, read, record, role, start, system, text, thing, time, unique, type Asking, type Work } from "typebound"
 import { connect } from "typebound/client"
+import { serve } from "typebound/convex"
 import { memory } from "typebound/memory"
 import { billing } from "./support/billing.ts"
 import { factory, manager, reviewer, worker, WroteIt, RunApproved, RunOpened, RunRejected, TaskPlanned, launch, Run, Task, run, task, spend, runStates as states } from "../examples/workflow/app.ts"
@@ -119,7 +120,17 @@ const Order = record("order", { notes: list<string>(text), lines: list(group({ t
 // mistake: an event carrying stored lines without their notes field
 on(event("Ordered", Order, ["notes", "lines"]), billing.things.invoice.draft)
 
+const others = { task: { spend: () => ({ spent: 1 }) } }
+const total = async () => ({ cents: 0, tries: 0 })
+const lost = async () => ({ ending: "noAnswer" }) as const
+// mistake: an outside call on Convex that can't look up a lost answer
+serve(factory, { at: "x", who: () => null, work: { ...others, run: { cost: total, launch: (ctx) => ({ send: lost, by: ctx.auth }) } } })
+// mistake: waiting for Convex's ctx in an app that isn't on Convex
+start(factory, { store: db, work: { ...others, run: { cost: total, launch: () => ({ send: lost, look: lost }) } } })
+
 // These are right, and must compile.
+serve(factory, { at: "x", who: () => null, work: { ...others, run: { cost: total, launch: (ctx) => ({ send: async ({ key }) => ((await ctx.storage.getUrl(key)) ? lost() : lost()), look: lost }) } } })
+serve(factory, { at: "x", who: () => null, work: { ...others, run: { cost: total, launch: { send: lost, look: lost } } } })
 invoice.draft({ notes: ["first", null] })
 invoice.draft({ notes: [], lines: null })
 invoice.draft({ notes: [], lines: [null, { tags: ["new"], notes: [null] }] })

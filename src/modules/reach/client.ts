@@ -2,6 +2,9 @@ import { ok, okSync } from "#modules/result/service.js"
 import type { Answer } from "#modules/run/types.js"
 import type { Client } from "#modules/run/client.js"
 
+// Names TypeScript needs when it writes .d.ts files for functions that wrap remote().
+export type { Answer, AnyError } from "#modules/run/types.js"
+
 export type NotSignedIn = { readonly tag: "NotSignedIn"; readonly in?: string }
 /** Nobody answered. It may have happened. Send the same request again to find out safely. */
 export type NoAnswer = { readonly tag: "NoAnswer"; readonly request: string; readonly in?: string }
@@ -21,11 +24,18 @@ export type Remote = (sent: Sent) => Promise<Answer>
 const pauses = [200, 1_000]
 
 /** Ask over the network. Tries again with the same request id, so a retry never does something twice. */
-export function remote({ url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings): Remote {
+export function remote(settings: Settings): Remote {
+  return overHttp(settings)
+}
+
+function overHttp(
+  { url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings,
+  accepts: (answer: Answer, sent: Sent) => boolean = () => true,
+): Remote {
   const address = addressOf(url, send)
 
   async function attempt(
-    { name, id = null, input = {}, could = false }: Sent,
+    { name, body }: { readonly name: string; readonly body: string },
     request: string,
   ): Promise<Answer | null> {
     const result = await ok(async () => {
@@ -38,7 +48,7 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
           ...(token && { authorization: `Bearer ${token}` }),
           ...headers,
         },
-        body: JSON.stringify({ id, input, could }),
+        body,
         signal: AbortSignal.timeout(within),
       })
       const answer: unknown = await response.json()
@@ -47,12 +57,16 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
     return result.ok ? result.value : null
   }
 
-  return async (sent) => {
-    const request = sent.request ?? crypto.randomUUID()
+  return async ({ name, id = null, input = {}, could = false, request: given = null }) => {
+    const request = given ?? crypto.randomUUID()
+    // The caller can change the input even while we wait for the first token.
+    const body = okSync(() => JSON.stringify({ id, input, could }))
+    if (!body.ok) return { ok: false, error: { tag: "NoAnswer", request } }
+    const sent = { name, id, request: given, body: body.value }
     for (const pause of [0, ...pauses]) {
       if (pause) await new Promise((resolve) => setTimeout(resolve, pause))
       const answer = await attempt(sent, request)
-      if (answer) return answer
+      if (answer && accepts(answer, sent)) return answer
     }
     return { ok: false, error: { tag: "NoAnswer", request } }
   }
@@ -77,14 +91,24 @@ function isAnswer(raw: unknown): raw is Answer {
   return ok === true || (ok === false && typeof Object(error).tag === "string")
 }
 
+function isClientAnswer(answer: Answer, { id = null, request = null }: Sent): boolean {
+  // Only operations take a request id in the typed SDK. Without either id, the call could
+  // be a computed read that gives back no fields.
+  if (!answer.ok || (id === null && request === null)) return true
+  return typeof answer.id === "string" && typeof answer.state === "string"
+}
+
 /**
  * The SDK. `connect<typeof factory>({ url, key })` has every operation, input and error typed
- * from the plan, and pulls none of the plan's code into your bundle. Give it a function instead
- * of a url to send requests your own way.
+ * from the plan, and pulls none of the plan's code into your bundle.
+ *
+ * When you supply a record id or a request id, HTTP retries a success missing a string id or state.
+ * The SDK relies on the server for fields from the plan. If you supply a function instead of a URL,
+ * it must return the complete answer.
  */
 export function connect<A>(settings: Settings | Remote): Client<A, NotSignedIn | NoAnswer>
 export function connect(settings: Settings | Remote): object {
-  const ask = typeof settings === "function" ? settings : remote(settings)
+  const ask = typeof settings === "function" ? settings : overHttp(settings, isClientAnswer)
   const things = (could: boolean): object =>
     named((thing) =>
       could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true),

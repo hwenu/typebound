@@ -21,7 +21,8 @@ const minute = 60_000
 export type Job = {
   readonly id: string
   readonly name: string
-  readonly how: "send" | "look"
+  /** "neither" is for a call that may have been sent, that nobody wants any more, and that can't be looked up. */
+  readonly how: "send" | "look" | "neither"
   readonly tries: number
   readonly within: number
   readonly sends: Row
@@ -63,7 +64,8 @@ async function reserve(plan: Engine["plan"], tx: Transaction, row: Row, now: num
   const tries = Number(row["tries"])
   // Even after cancellation, look up what happened to a call that may have been sent.
   const look = tries > 0 && call?.outside.ifUnsure === "look"
-  if (!call || !subject || (!look && !(await stayedAllowed(tx, call.worked, subject, Number(row["visit"]))))) {
+  const wanted = call && subject && !look && (await stayedAllowed(tx, call.worked, subject, Number(row["visit"])))
+  if (!call || !subject || (tries === 0 && !wanted)) {
     await tx.remove(laterTable, row.id)
     return {}
   }
@@ -72,7 +74,7 @@ async function reserve(plan: Engine["plan"], tx: Transaction, row: Row, now: num
   const job: Job = {
     id: row.id,
     name: call.name,
-    how: look ? "look" : "send",
+    how: look ? "look" : wanted ? "send" : "neither",
     tries: tries + 1,
     within,
     sends: visible(record, subject, [...sends]),
@@ -88,6 +90,7 @@ export type Made = { readonly ending: Ending; readonly span: string; readonly bu
 /** Talk to the outside world. Whatever goes wrong here becomes "no answer", never a guess. */
 export async function makeCall(engine: Engine, job: Job): Promise<Made> {
   const span = spanId()
+  if (job.how === "neither") return { ending: { ending: "noAnswer" }, span }
   const [thing = "", key = ""] = job.name.split(".")
   const adapter = Object(engine.work[thing]?.[key])
   const { id, state: _, ...fields } = job.sends
@@ -165,7 +168,7 @@ async function land(
   if (gives && !gives.ok)
     engine.onBroken(new TypeError(`${job.name} gave back something the plan doesn't describe`), job.name)
   const answer = ending.ending === "worked" && !gives?.ok ? "noAnswer" : ending.ending
-  const waited = answer === "noAnswer" ? pauses[job.tries - 1] : undefined
+  const waited = answer === "noAnswer" && job.how !== "neither" ? pauses[job.tries - 1] : undefined
   const logged = gives?.ok ? loggedOnly(outside.gives, gives.value) : {}
 
   return engine.store.transaction(async (tx) => {

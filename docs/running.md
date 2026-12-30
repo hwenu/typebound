@@ -1,6 +1,6 @@
 # Running it for real
 
-[Starting](#starting) · [Databases](#databases) · [Convex](#convex) · [Who is asking](#who-is-asking) · [Agents](#agents) · [Telemetry](#telemetry) · [Changing the plan later](#changing-the-plan-later)
+[Starting](#starting) · [Databases](#databases) · [Convex](#convex) · [Cloudflare](#cloudflare) · [Who is asking](#who-is-asking) · [Agents](#agents) · [Telemetry](#telemetry) · [Changing the plan later](#changing-the-plan-later)
 
 ## Starting
 
@@ -61,7 +61,8 @@ Every operation is a `POST` to `/run/approve`, with a body of `{ id, input, coul
 |---|---|
 | `memory()` | Tests, trying things out |
 | `sqlite(app, path)` | One server. It's built into Node, so there's nothing to install |
-| Convex | See below |
+| Convex | See [below](#convex) |
+| Cloudflare | One Durable Object, or one for each board, team or customer. See [below](#cloudflare) |
 
 SQLite gets a real table for each thing, with a column for each field, so you can open the file and look. Several processes can share one file.
 
@@ -140,10 +141,81 @@ export default router
 
 Outside calls and deadlines run on Convex's scheduler, so there's nothing to keep going.
 
+An outside call may need Convex itself: another function, file storage, or a component such as Convex's agent. Write it as a function, and it gets the `ctx` of the action that makes the call:
+
+```ts
+// convex/launch.ts
+import { makeFunctionReference, type GenericActionCtx, type GenericDataModel } from "convex/server"
+import { noAnswer, worked, type Work } from "typebound"
+import type { launch as plan } from "../factory/app.ts"
+
+const start = makeFunctionReference<"mutation", { key: string }, string>("sandboxes:start")
+const find = makeFunctionReference<"query", { key: string }, string | null>("sandboxes:find")
+
+export const launch = (ctx: GenericActionCtx<GenericDataModel>): Work<typeof plan> => ({
+  send: async ({ key }) => worked({ sandbox: await ctx.runMutation(start, { key }) }),
+  look: async ({ key }) => {
+    const sandbox = await ctx.runQuery(find, { key })
+    return sandbox ? worked({ sandbox }) : noAnswer()
+  },
+})
+```
+
+Then pass it as `launch` in `convex/factory.ts`. `ctx.runMutation` can lose its answer like any other call, so keep using `key` to ignore a repeat.
+
 Two things to know:
 
 - **Telemetry on Convex should print.** A Convex mutation can't use the network, so `lines()` works and `otlp()` doesn't. Send the logs on with a Convex log stream.
 - **Your own functions can read these tables.** Don't write to them. Changes that go round the plan have no rules, no history and no telemetry.
+
+## Cloudflare
+
+A Durable Object has its own SQLite database, runs in one place at a time and sleeps when nobody needs it. `durable` runs the whole plan inside one:
+
+```ts
+// cloudflare/worker.ts
+import { DurableObject } from "cloudflare:workers"
+import { durable } from "typebound/cloudflare"
+import { http } from "typebound/http"
+import { lines } from "typebound/signals"
+import { factory } from "../factory/app.ts"
+import { cost, launch, spend } from "../factory/work.ts"
+import { sandboxes } from "../sandboxes.ts"
+import { personFor } from "../sign-in.ts"
+
+type Env = { readonly FACTORY: DurableObjectNamespace<Factory> }
+
+export class Factory extends DurableObject<Env> {
+  readonly live = durable(factory, this.ctx.storage, {
+    work: { task: { spend }, run: { cost, launch: launch(sandboxes) } },
+    telemetry: [lines()],
+  })
+
+  override alarm() {
+    return this.live.alarm()
+  }
+
+  override fetch(request: Request) {
+    return http(this.live, { who: ({ headers }) => personFor(headers.get("authorization")) })(request)
+  }
+}
+
+export default {
+  fetch: (request, env) => env.FACTORY.get(env.FACTORY.idFromName("everyone")).fetch(request),
+} satisfies ExportedHandler<Env>
+```
+
+The class has to be one with SQLite, so list it under `new_sqlite_classes` in your Wrangler migrations.
+
+There's nothing to keep going. The object's alarm does outside calls and deadlines, and it's saved together with the change that needs it. If the object stops half way, the alarm starts it again.
+
+Three things to know:
+
+- **Don't leave out `alarm()`.** Without it, nothing outside ever gets called and no deadline fires.
+- **One object does one outside call at a time.** If calls are slow, such as a model thinking, give each board or customer its own object. An alarm may run for 15 minutes, so keep `within` shorter than that.
+- **Your own code can use the same storage.** Put its writes in `ctx.storage.transaction`. A write outside one can be undone by somebody else's transaction.
+
+D1 can't be the database. It takes a list of writes to run together, but the engine has to read, decide and write as one step.
 
 ## Who is asking
 

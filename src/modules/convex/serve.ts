@@ -19,6 +19,7 @@ import { finish, makeCall, take, timeUp } from "#modules/run/later.js"
 import type { HandWritten } from "#modules/run/perform.js"
 import { engineFor, type Config } from "#modules/run/service.js"
 import type { Store } from "#modules/stores/types.js"
+import { outsideOn } from "./internal/outside.js"
 import { storeOn, type Writes } from "./internal/store.js"
 
 const orNull = v.optional(v.union(v.string(), v.null()))
@@ -38,8 +39,9 @@ export function serve(
   app: App,
   settings: Shared & Omit<Config<App>, "store" | "work"> & { readonly work?: HandWritten },
 ): object {
-  const { at, who, ...rest } = settings
-  const base = engineFor(app, { ...rest, store: nowhere })
+  const { at, who, work = {}, ...rest } = settings
+  const workOn = outsideOn(app, work)
+  const base = engineFor(app, { ...rest, store: nowhere, work: workOn() })
   const askAs = makeFunctionReference<"mutation">(`${at}:askAs`)
   const due = makeFunctionReference<"mutation">(`${at}:due`)
   const expire = makeFunctionReference<"mutation">(`${at}:expire`)
@@ -101,7 +103,7 @@ export function serve(
     call: internalActionGeneric({
       args: { job: v.any() },
       async handler(ctx, { job }): Promise<void> {
-        const { bug, ...made } = await makeCall(base, job)
+        const { bug, ...made } = await makeCall({ ...base, work: workOn(ctx) }, job)
         if (bug !== undefined) base.onBroken(bug, job.name)
         await ctx.runMutation(ended, { job, made })
       },

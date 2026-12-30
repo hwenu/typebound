@@ -53,11 +53,19 @@ const rename = operation(Task, {
   shows: ["title", "spent"],
   emits: event("Renamed", Task),
 })
-const states = machine({ new: { plan: "open" }, open: { spend: "open", rename: "open" } })
+const handOver = operation(Task, {
+  does: "Give a task to somebody else.",
+  who: manager.namedIn("owner"),
+  input: { owner: person },
+  sets: { owner: "input" },
+  shows: ["owner"],
+  emits: event("HandedOver", Task),
+})
+const states = machine({ new: { plan: "open" }, open: { spend: "open", rename: "open", handOver: "open" } })
 const show = read(Task, { does: "Look at the task.", who: manager, shows: ["title", "spent"] })
 const tasks = app({
   name: "tasks",
-  things: { task: thing(Task, { states, operations: { plan, spend, rename }, reads: { show } }) },
+  things: { task: thing(Task, { states, operations: { plan, spend, rename, handOver }, reads: { show } }) },
 })
 
 async function check(ada: ReturnType<typeof connect<typeof tasks>>, restart = () => ada) {
@@ -106,6 +114,22 @@ test("a repeat still needs a role that may act on this task", async () => {
   assert.equal(JSON.stringify(signals).includes("Private title"), false)
   assert.deepEqual(await rename([]), { ok: false, error: { tag: "NotAllowed", needs: ["manager", "admin"] } })
   assert.deepEqual(await rename(["manager"]), { ok: false, error: { tag: "NotFound", thing: "task", id } })
+})
+
+test("handing something over and asking again still gets the first answer", async () => {
+  const live = start(tasks, { store: memory() })
+  const [ada, bo] = [live.as(people.ada), live.as({ id: "bo", roles: ["manager"] })]
+  const { id } = good(await ada.task.plan({ title: "Add search" }))
+  const ask = () => ada.task.handOver(id, { owner: "bo" }, { request: "r1" })
+  const first = good(await ask())
+  assert.deepEqual(await ask(), first)
+  good(await bo.task.handOver(id, { owner: "cy" }))
+  assert.deepEqual(await ask(), first)
+  // Somebody new can't use it to look at a task that isn't theirs.
+  assert.deepEqual(await ada.task.handOver(id, { owner: "ada" }), {
+    ok: false,
+    error: { tag: "NotFound", thing: "task", id },
+  })
 })
 
 test("SQLite gives the first answer after a restart", async (t) => {
