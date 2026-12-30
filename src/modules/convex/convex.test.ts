@@ -7,7 +7,7 @@ import { ConvexError } from "convex/values"
 import { convexTest } from "convex-test"
 import { noAnswer } from "typebound"
 import { serve } from "typebound/convex"
-import { factory } from "../../../test/fixtures/factory/factory.ts"
+import { factory } from "../../../test/fixtures/factory/app.ts"
 
 // The proof app needs the factory beside it. Inside the repository, so the copy can still import typebound.
 const folder = mkdtempSync(join(import.meta.dirname, "../../../test/copy-"))

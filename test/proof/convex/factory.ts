@@ -1,9 +1,8 @@
 import { noAnswer, refused, worked, type Work } from "typebound"
 import { serve } from "typebound/convex"
 import { lines } from "typebound/signals"
-import type { launch as plan } from "../factory/run/outside/launch.ts"
-import { cost } from "../factory/run/work/cost.ts"
-import { spend } from "../factory/task/work/spend.ts"
+import type { launch as plan } from "../factory/outside.ts"
+import { cost, spend } from "../factory/work.ts"
 import { quick } from "../plan.ts"
 
 /** Workers with telling names, so the outside world can go wrong on purpose. */

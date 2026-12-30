@@ -46,7 +46,7 @@ try {
     typeCheck(`tsconfig.${name}.json`)
   }
   assert.equal(run(process.execPath, ["app.ts"]).trim(), "approved, and BudgetSpent the next time")
-  assert.match(run("npx", ["--no-install", "typebound", "check", "factory/factory.ts"]), /sound and matches/)
+  assert.match(run("npx", ["--no-install", "typebound", "check", "factory/app.ts"]), /sound and matches/)
   console.log(`${packed.filename} is ${Math.round(packed.size / 1000)} kB and works in an empty project.`)
 } finally {
   rmSync(folder, { recursive: true, force: true })

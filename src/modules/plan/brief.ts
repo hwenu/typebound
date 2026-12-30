@@ -19,7 +19,7 @@ export function brief(app: App, name: string): string {
           : outsideBrief(app, gap)),
       "## Rules",
       [
-        `- Export one thing called \`${gap.part}\`, typed as \`Work<typeof plan>\`. If it compiles, its shape is right.`,
+        `- Export a function or adapter called \`${gap.part}\`, typed as \`Work<typeof ${gap.part}Plan>\`. If it compiles, its shape is right.`,
         "- Don't change the plan. If the plan is wrong or unclear, stop and say so.",
         "- Don't add logging, metrics or checks on who is asking. They already happen.",
       ].join("\n"),
@@ -31,13 +31,13 @@ function given(fields: Fields) {
   return Object.keys(fields).length ? fieldsWords(fields) : "nothing"
 }
 
-function code(gap: Gap, folder: string, body: string) {
+function code(gap: Gap, primitive: string, body: string) {
   return [
-    `Put this in \`${gap.thing}/work/${gap.part}.ts\`:`,
+    `Put this in \`work.ts\`:`,
     [
       "```ts",
       'import type { Work } from "typebound"',
-      `import type { ${gap.part} as plan } from "../${folder}/${gap.part}.ts"`,
+      `import type { ${gap.part} as ${gap.part}Plan } from "./${primitive}.ts"`,
       "",
       body,
       "```",
@@ -55,7 +55,11 @@ function operationBrief(app: App, gap: Gap): string[] {
   const seen = creates ? "input, actor, now, id" : `${record.name}, input, actor, now`
   return [
     operation.does,
-    ...code(gap, "operations", `export const ${gap.part}: Work<typeof plan> = ({ ${seen} }) => ({ ${names} })`),
+    ...code(
+      gap,
+      creates ? "creates" : "operations",
+      `export const ${gap.part}: Work<typeof ${gap.part}Plan> = ({ ${seen} }) => ({ ${names} })`,
+    ),
     `Work out ${fieldsWords(fields)}.`,
     [
       `- You get \`input\`: ${given(input)}.`,
@@ -77,7 +81,7 @@ function readBrief(app: App, gap: Gap): string[] {
     ...code(
       gap,
       "reads",
-      `export const ${gap.part}: Work<typeof plan> = async ({ input, actor, now, get, find }) => ({ ${Object.keys(gives).join(", ")} })`,
+      `export const ${gap.part}: Work<typeof ${gap.part}Plan> = async ({ input, actor, now, get, find }) => ({ ${Object.keys(gives).join(", ")} })`,
     ),
     [
       `- You get \`input\`: ${given(input)}.`,
@@ -97,7 +101,11 @@ function outsideBrief(app: App, gap: Gap): string[] {
   )
   return [
     does,
-    ...code(gap, "outside", [`export const ${gap.part}: Work<typeof plan> = {`, ...functions, "}"].join("\n")),
+    ...code(
+      gap,
+      "outside",
+      [`export const ${gap.part}: Work<typeof ${gap.part}Plan> = {`, ...functions, "}"].join("\n"),
+    ),
     [
       `- You can see \`id\` and ${given(sent)}. Nothing else is sent outside.`,
       `- End with \`worked(${Object.keys(gives).length ? `{ ${Object.keys(gives).join(", ")} }` : ""})\`, \`refused("why")\` or \`noAnswer()\`. Say \`refused\` only when you are sure it didn't happen.`,

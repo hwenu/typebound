@@ -1,9 +1,7 @@
 import { logged, minutes, outside, text } from "typebound"
-import { RunOpened } from "../events.ts"
-import { begin } from "../operations/begin.ts"
-import { fail } from "../operations/fail.ts"
-import { lose } from "../operations/lose.ts"
-import { Run } from "../record.ts"
+import { RunOpened } from "./events.ts"
+import { begin, fail, lose } from "./operations.ts"
+import { Run } from "./records.ts"
 
 export const launch = outside(Run, {
   does: "Start a sandbox for the worker.",

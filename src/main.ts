@@ -46,7 +46,7 @@ async function run(command: string, file: string, name: string | undefined): Pro
         code: 0,
         text:
           gaps(app)
-            .map((gap) => `${gap.name}  ${gap.thing}/work/${gap.part}.ts`)
+            .map((gap) => `${gap.name}  work.ts`)
             .join("\n") || "The plan needs no code.",
       }
     case "brief":

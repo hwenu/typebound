@@ -11,10 +11,8 @@
 import { start } from "typebound"
 import { lines } from "typebound/signals"
 import { sqlite } from "typebound/sqlite"
-import { factory } from "./factory/factory.ts"
-import { cost } from "./factory/run/work/cost.ts"
-import { launch } from "./factory/run/work/launch.ts"
-import { spend } from "./factory/task/work/spend.ts"
+import { factory } from "./factory/app.ts"
+import { cost, launch, spend } from "./factory/work.ts"
 import { sandboxes } from "./sandboxes.ts"
 
 export const live = start(factory, {
@@ -77,7 +75,7 @@ Convex needs three files. The tables come from the plan:
 // convex/schema.ts
 import { defineSchema } from "convex/server"
 import { tables } from "typebound/convex"
-import { factory } from "../factory/factory.ts"
+import { factory } from "../factory/app.ts"
 
 export default defineSchema({ ...tables(factory) })
 ```
@@ -88,10 +86,8 @@ So do the functions. `at` is the name of the file they're in:
 // convex/factory.ts
 import { serve } from "typebound/convex"
 import { lines } from "typebound/signals"
-import { factory } from "../factory/factory.ts"
-import { cost } from "../factory/run/work/cost.ts"
-import { launch } from "../factory/run/work/launch.ts"
-import { spend } from "../factory/task/work/spend.ts"
+import { factory } from "../factory/app.ts"
+import { cost, launch, spend } from "../factory/work.ts"
 import { sandboxes } from "../sandboxes.ts"
 
 const served = serve(factory, {
@@ -114,7 +110,7 @@ From a client, `ask` does something and `look` reads. `look` is a Convex query, 
 // browser.ts
 import { ConvexClient } from "convex/browser"
 import { anyApi } from "convex/server"
-import type { factory } from "./factory/factory.ts"
+import type { factory } from "./factory/app.ts"
 import { connect } from "typebound/client"
 
 const convex = new ConvexClient("https://your-app.convex.cloud")

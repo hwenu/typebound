@@ -1,5 +1,10 @@
 import { event } from "typebound"
-import { Run } from "./record.ts"
+import { Question, Run, Task } from "./records.ts"
+
+export const TaskPlanned = event("TaskPlanned", Task)
+export const TaskCharged = event("TaskCharged", Task)
+export const TaskFinished = event("TaskFinished", Task)
+export const TaskCancelled = event("TaskCancelled", Task)
 
 export const RunOpened = event("RunOpened", Run, ["task", "cost"])
 export const RunBegan = event("RunBegan", Run)
@@ -11,3 +16,6 @@ export const RunRejected = event("RunRejected", Run)
 export const RunFailed = event("RunFailed", Run)
 export const RunLost = event("RunLost", Run)
 export const RunStopped = event("RunStopped", Run)
+
+export const QuestionAsked = event("QuestionAsked", Question, ["run"])
+export const QuestionAnswered = event("QuestionAnswered", Question, ["run"])

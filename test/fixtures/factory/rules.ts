@@ -1,5 +1,10 @@
 import type { Asking } from "typebound"
-import type { Run } from "./record.ts"
+import type { Run, Task } from "./records.ts"
+
+type Spending = Asking<typeof Task, { readonly cost: number }>
+
+export const overBudget = ({ task, input }: Spending) =>
+  task.spent + input.cost > task.budget && { budget: task.budget, spent: task.spent }
 
 type Handing = Asking<typeof Run, { readonly files: readonly string[] }>
 

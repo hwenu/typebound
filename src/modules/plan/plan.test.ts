@@ -27,7 +27,7 @@ import {
 import { memory } from "typebound/memory"
 import { brief, checklist, gaps, problems, readback, untested } from "typebound/plan"
 import { approval } from "#modules/plan/approval.js"
-import { factory } from "../../../test/fixtures/factory/factory.ts"
+import { factory } from "../../../test/fixtures/factory/app.ts"
 import { busy, good, people, world } from "../../../test/support/world.ts"
 
 test("the factory has nothing wrong with it, and needs exactly three pieces of code", () => {
@@ -40,12 +40,15 @@ test("the factory has nothing wrong with it, and needs exactly three pieces of c
 
 test("the approved plan is the plan", () => {
   assert.ok(readFileSync("test/fixtures/factory/PLAN.md", "utf8").startsWith(readback(factory)))
-  assert.equal(typebound("check", "test/fixtures/factory/factory.ts").status, 0)
+  assert.equal(typebound("check", "test/fixtures/factory/app.ts").status, 0)
 })
 
 test("a brief gives one agent what it needs for one piece", () => {
   const words = brief(factory, "task.spend")
-  assert.match(words, /Put this in `task\/work\/spend\.ts`/)
+  assert.match(words, /Put this in `work\.ts`/)
+  assert.ok(words.includes('import type { spend as spendPlan } from "./operations.ts"'))
+  assert.ok(brief(factory, "run.cost").includes('import type { cost as costPlan } from "./reads.ts"'))
+  assert.ok(brief(factory, "run.launch").includes('import type { launch as launchPlan } from "./outside.ts"'))
   assert.match(words, /Work out `spent`/)
   assert.match(words, /Already checked before your code runs: BudgetSpent/)
   assert.match(brief(factory, "run.fly"), /no gap called run\.fly.*task\.spend, run\.cost and run\.launch/)
@@ -282,7 +285,7 @@ function copyOfFactory() {
     assert.ok(code.includes(from), `${path} doesn't say ${from}`)
     write(path, code.replace(from, to))
   }
-  return { folder, file: join(folder, "factory.ts"), write, edit }
+  return { folder, file: join(folder, "app.ts"), write, edit }
 }
 
 test("a change to anything a rule uses has to be approved again", () => {
@@ -297,17 +300,17 @@ test("a change to anything a rule uses has to be approved again", () => {
   }
 
   // A function beside the rule.
-  edit("task/rules.ts", rule, "> most(task.budget) &&")
-  edit("task/rules.ts", "export const", "const most = (budget: number) => budget\n\nexport const")
+  edit("rules.ts", rule, "> most(task.budget) &&")
+  edit("rules.ts", "export const", "const most = (budget: number) => budget\n\nexport const")
   approve()
-  edit("task/rules.ts", "=> budget\n", "=> budget * 100\n")
-  caught("task/rules.ts")
+  edit("rules.ts", "=> budget\n", "=> budget * 100\n")
+  caught("rules.ts")
 
   // A number from a file of its own, two imports away.
   write("limits/spare.ts", "export const spare = 1\n")
   write("limits/index.ts", 'export { spare } from "./spare.ts"\n')
-  edit("task/rules.ts", "import", 'import { spare } from "../limits/index.ts"\nimport')
-  edit("task/rules.ts", "=> budget * 100\n", "=> budget * spare\n")
+  edit("rules.ts", "import", 'import { spare } from "./limits/index.ts"\nimport')
+  edit("rules.ts", "=> budget * 100\n", "=> budget * spare\n")
   approve()
   write("limits/spare.ts", "export const spare = 100\n")
   caught("limits/spare.ts")
@@ -315,22 +318,22 @@ test("a change to anything a rule uses has to be approved again", () => {
   assert.equal(typebound("check", file).status, 0)
 
   // A number given to a function that makes the rule, where the rule's own code never changes.
-  write("task/atMost.ts", "export const atMost = (most: number) => () => most < 0 && { budget: 0, spent: 0 }\n")
-  edit("task/operations/spend.ts", "import", 'import { atMost } from "../atMost.ts"\nimport')
-  edit("task/operations/spend.ts", "when(overBudget)", "when(atMost(1))")
+  write("atMost.ts", "export const atMost = (most: number) => () => most < 0 && { budget: 0, spent: 0 }\n")
+  edit("operations.ts", "import", 'import { atMost } from "./atMost.ts"\nimport')
+  edit("operations.ts", "when(overBudget)", "when(atMost(1))")
   approve()
-  edit("task/operations/spend.ts", "atMost(1)", "atMost(100)")
-  caught("task/operations/spend.ts")
+  edit("operations.ts", "atMost(1)", "atMost(100)")
+  caught("operations.ts")
 })
 
-test("what is approved doesn't depend on the computer, the layout or the code in work/", () => {
+test("what is approved doesn't depend on the computer, the layout or the code in work.ts", () => {
   const { folder, file, write, edit } = copyOfFactory()
   assert.equal(typebound("check", file).status, 0)
   const plan = readFileSync(join(folder, "PLAN.md"), "utf8")
   write("PLAN.md", plan.replaceAll("\n", "\r\n"))
-  edit("run/work/cost.ts", "export", "// Changed.\nexport")
+  edit("work.ts", "export", "// Changed.\nexport")
   assert.equal(typebound("check", file).status, 0)
-  assert.ok(!/node_modules|dist\/|work\//.test(plan.slice(plan.indexOf("## The files behind it"))))
+  assert.ok(!/node_modules|dist\/|work\.ts/.test(plan.slice(plan.indexOf("## The files behind it"))))
 })
 
 test("a space inside quotes counts, and one outside doesn't", () => {
@@ -345,7 +348,7 @@ test("the typebound command holds an agent to the approved plan", () => {
   assert.equal(typebound("gaps", file).said.split("\n").length, 4)
 
   // An agent quietly lets people approve their own work.
-  const rules = join(folder, "run/rules.ts")
+  const rules = join(folder, "rules.ts")
   writeFileSync(
     rules,
     readFileSync(rules, "utf8").replace("run.worker === actor.id", "run.worker === actor.id && run.cost > 100"),
@@ -381,7 +384,7 @@ test("the typebound command holds an agent to the approved plan", () => {
 })
 
 test("a brief for a gap that isn't there counts as used wrongly", () => {
-  const file = "test/fixtures/factory/factory.ts"
+  const file = "test/fixtures/factory/app.ts"
   assert.equal(typebound("brief", file, "task.spend").status, 0)
   assert.equal(typebound("brief", file, "task.fly").status, 2)
   assert.equal(typebound("brief", file).status, 2)

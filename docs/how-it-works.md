@@ -114,10 +114,8 @@ If a place you send signals to breaks, the work carries on.
 import { start } from "typebound"
 import { memory } from "typebound/memory"
 import { audit, collect, metrics } from "typebound/signals"
-import { factory } from "./factory/factory.ts"
-import { cost } from "./factory/run/work/cost.ts"
-import { launch } from "./factory/run/work/launch.ts"
-import { spend } from "./factory/task/work/spend.ts"
+import { factory } from "./factory/app.ts"
+import { cost, launch, spend } from "./factory/work.ts"
 
 const signals = collect()
 const numbers = metrics()

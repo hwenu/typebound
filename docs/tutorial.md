@@ -20,7 +20,7 @@ You agree a plan with a coding agent. Errors are named, everything has telemetry
 
 Here the plan is code. This is a whole operation:
 
-<!-- from: test/fixtures/factory/run/operations/approve.ts -->
+<!-- from: test/fixtures/factory/operations.ts -->
 ```ts
 export const approve = operation(Run, {
   does: "Accept the work.",
@@ -47,7 +47,7 @@ What's left for an agent to write is a short list of gaps, each a small function
 | **Role** | Who may ask. A person or an agent | manager, worker, reviewer |
 | **Outside call** | Work beyond the database. It ends as worked, refused or no answer | start a sandbox |
 
-You write the states first, because they decide which operations have to exist. Operations stay in files of their own. The two are joined by name: a move called `approve` needs an operation called `approve`, and the other way round.
+You write the states first, because they decide which operations have to exist. The two are joined by name: a move called `approve` needs an operation called `approve`, and the other way round.
 
 ## Build one
 
@@ -68,11 +68,13 @@ export const reviewer = role("reviewer", { agent: true })
 
 `agent: true` says an AI may hold this role. Only those roles ever get tools.
 
-### 2. What a run keeps, and where it can be
+### 2. Records and machines
+
+The record describes what is stored. The machine lists the moves available in each state.
 
 ```ts
-// run/record.ts
-import { id, integer, list, optional, person, record, text } from "typebound"
+// records.ts
+import { id, integer, list, logged, optional, person, record, text } from "typebound"
 
 export const Run = record("run", {
   task: id("task"),
@@ -81,167 +83,6 @@ export const Run = record("run", {
   files: optional(list(text)),
   reviewer: optional(person),
 })
-```
-
-```ts
-// run/states.ts
-import { machine } from "typebound"
-
-export const states = machine({
-  new: { open: "working" },
-  working: { submit: "checking" },
-  checking: { approve: "approved", reject: "working" },
-  approved: {},
-})
-```
-
-Read it as: while a run is `checking`, you can `approve` it, which makes it `approved`, or `reject` it, which sends it back to `working`. Anything not written here can't happen.
-
-### 3. How it says no, and what it announces
-
-```ts
-// run/errors.ts
-import { error, person } from "typebound"
-
-export const NoFiles = error("NoFiles")
-export const WroteIt = error("WroteIt", { worker: person })
-```
-
-```ts
-// run/rules.ts
-import type { Asking } from "typebound"
-import type { Run } from "./record.ts"
-
-type Handing = Asking<typeof Run, { readonly files: readonly string[] }>
-
-export const nothingToCheck = ({ input }: Handing) => input.files.length === 0 && {}
-export const reviewerWroteIt = ({ run, actor }: Asking<typeof Run>) =>
-  run.worker === actor.id && { worker: run.worker }
-```
-
-A rule gives back `false` when all is well, or the error's details. Leave a detail out and it doesn't compile.
-
-```ts
-// run/events.ts
-import { event } from "typebound"
-import { Run } from "./record.ts"
-
-export const RunOpened = event("RunOpened", Run, ["task", "cost"])
-export const RunSubmitted = event("RunSubmitted", Run)
-export const RunApproved = event("RunApproved", Run, ["task"])
-export const RunRejected = event("RunRejected", Run)
-```
-
-An event carries the run's id, and the fields you name.
-
-### 4. What somebody can ask for
-
-One operation to a file. Each says who may ask, why it might refuse, what it changes and what it announces. It never mentions states, because the machine already did.
-
-```ts
-// run/operations/open.ts
-import { create, id, integer, person } from "typebound"
-import { manager } from "../../roles.ts"
-import { RunOpened } from "../events.ts"
-import { Run } from "../record.ts"
-
-export const open = create(Run, {
-  does: "Give a task to a worker, with the money this try may use.",
-  who: manager,
-  input: { task: id("task"), worker: person, cost: integer },
-  sets: { task: "input", worker: "input", cost: "input" },
-  emits: RunOpened,
-})
-```
-
-```ts
-// run/operations/submit.ts
-import { list, operation, text } from "typebound"
-import { worker } from "../../roles.ts"
-import { NoFiles } from "../errors.ts"
-import { RunSubmitted } from "../events.ts"
-import { Run } from "../record.ts"
-import { nothingToCheck } from "../rules.ts"
-
-export const submit = operation(Run, {
-  does: "Hand in the finished files.",
-  who: worker.namedIn("worker"),
-  input: { files: list(text) },
-  refuse: [NoFiles.when(nothingToCheck)],
-  sets: { files: "input" },
-  emits: RunSubmitted,
-})
-```
-
-`worker.namedIn("worker")` means only the worker named on *this* run. For any other worker, the run doesn't exist.
-
-```ts
-// run/operations/approve.ts
-import { operation } from "typebound"
-import { reviewer } from "../../roles.ts"
-import { WroteIt } from "../errors.ts"
-import { RunApproved } from "../events.ts"
-import { Run } from "../record.ts"
-import { reviewerWroteIt } from "../rules.ts"
-
-export const approve = operation(Run, {
-  does: "Accept the work.",
-  who: reviewer,
-  refuse: [WroteIt.when(reviewerWroteIt)],
-  sets: { reviewer: "actor" },
-  emits: RunApproved,
-})
-```
-
-```ts
-// run/operations/reject.ts
-import { operation } from "typebound"
-import { reviewer } from "../../roles.ts"
-import { RunRejected } from "../events.ts"
-import { Run } from "../record.ts"
-
-export const reject = operation(Run, {
-  does: "Send it back to be done again.",
-  who: reviewer,
-  emits: RunRejected,
-})
-```
-
-### 5. The run, on one page
-
-```ts
-// run/run.ts
-import { read, thing } from "typebound"
-import { reviewer } from "../roles.ts"
-import { approve } from "./operations/approve.ts"
-import { open } from "./operations/open.ts"
-import { reject } from "./operations/reject.ts"
-import { submit } from "./operations/submit.ts"
-import { Run } from "./record.ts"
-import { states } from "./states.ts"
-
-const queue = read(Run, {
-  does: "The runs waiting to be checked.",
-  who: reviewer,
-  where: { state: "checking" },
-  shows: ["task", "worker", "files"],
-})
-
-export const run = thing(Run, {
-  states,
-  operations: { open, submit, approve, reject },
-  reads: { queue },
-})
-```
-
-This is the only file that puts a run together. Forget an operation the machine needs and it doesn't compile.
-
-<details>
-<summary><strong>The task folder works the same way.</strong> Open it to copy the files.</summary>
-
-```ts
-// task/record.ts
-import { integer, logged, record, text } from "typebound"
 
 export const Task = record("task", {
   title: text,
@@ -251,48 +92,85 @@ export const Task = record("task", {
 ```
 
 ```ts
-// task/states.ts
+// machines.ts
 import { machine } from "typebound"
 
-export const states = machine({
+export const runStates = machine({
+  new: { open: "working" },
+  working: { submit: "checking" },
+  checking: { approve: "approved", reject: "working" },
+  approved: {},
+})
+
+export const taskStates = machine({
   new: { plan: "open" },
   open: { spend: "open", finish: "done" },
   done: {},
 })
 ```
 
+### 3. Errors, rules and events
+
+A rule returns false when the operation may proceed. Otherwise it returns the declared error details.
+
 ```ts
-// task/errors.ts
-import { error, integer, logged } from "typebound"
+// errors.ts
+import { error, integer, logged, person } from "typebound"
+
+export const NoFiles = error("NoFiles")
+export const WroteIt = error("WroteIt", { worker: person })
 
 export const BudgetSpent = error("BudgetSpent", { budget: logged(integer), spent: logged(integer) })
 ```
 
 ```ts
-// task/rules.ts
+// rules.ts
 import type { Asking } from "typebound"
-import type { Task } from "./record.ts"
+import type { Run, Task } from "./records.ts"
+
+type Handing = Asking<typeof Run, { readonly files: readonly string[] }>
+
+export const nothingToCheck = ({ input }: Handing) => input.files.length === 0 && {}
+export const reviewerWroteIt = ({ run, actor }: Asking<typeof Run>) =>
+  run.worker === actor.id && { worker: run.worker }
 
 export const overBudget = ({ task, input }: Asking<typeof Task, { readonly cost: number }>) =>
   task.spent + input.cost > task.budget && { budget: task.budget, spent: task.spent }
 ```
 
 ```ts
-// task/events.ts
+// events.ts
 import { event } from "typebound"
-import { Task } from "./record.ts"
+import { Run, Task } from "./records.ts"
+
+export const RunOpened = event("RunOpened", Run, ["task", "cost"])
+export const RunSubmitted = event("RunSubmitted", Run)
+export const RunApproved = event("RunApproved", Run, ["task"])
+export const RunRejected = event("RunRejected", Run)
 
 export const TaskPlanned = event("TaskPlanned", Task)
 export const TaskCharged = event("TaskCharged", Task)
 export const TaskFinished = event("TaskFinished", Task)
 ```
 
+### 4. Creating and changing records
+
+Use create to open a run or plan a task. Use operation to change an existing record.
+
 ```ts
-// task/operations/plan.ts
-import { create, fixed, integer, text } from "typebound"
-import { manager } from "../../roles.ts"
-import { TaskPlanned } from "../events.ts"
-import { Task } from "../record.ts"
+// creates.ts
+import { create, fixed, id, integer, person, text } from "typebound"
+import { RunOpened, TaskPlanned } from "./events.ts"
+import { Run, Task } from "./records.ts"
+import { manager } from "./roles.ts"
+
+export const open = create(Run, {
+  does: "Give a task to a worker, with the money this try may use.",
+  who: manager,
+  input: { task: id("task"), worker: person, cost: integer },
+  sets: { task: "input", worker: "input", cost: "input" },
+  emits: RunOpened,
+})
 
 export const plan = create(Task, {
   does: "Add something to build, with the most it may cost.",
@@ -304,48 +182,42 @@ export const plan = create(Task, {
 ```
 
 ```ts
-// task/operations/finish.ts
-import { operation, system } from "typebound"
-import { TaskFinished } from "../events.ts"
-import { Task } from "../record.ts"
+// operations.ts
+import { integer, list, operation, system, text } from "typebound"
+import { BudgetSpent, NoFiles, WroteIt } from "./errors.ts"
+import { RunApproved, RunRejected, RunSubmitted, TaskCharged, TaskFinished } from "./events.ts"
+import { Run, Task } from "./records.ts"
+import { reviewer, worker } from "./roles.ts"
+import { nothingToCheck, overBudget, reviewerWroteIt } from "./rules.ts"
+
+export const submit = operation(Run, {
+  does: "Hand in the finished files.",
+  who: worker.namedIn("worker"),
+  input: { files: list(text) },
+  refuse: [NoFiles.when(nothingToCheck)],
+  sets: { files: "input" },
+  emits: RunSubmitted,
+})
+
+export const approve = operation(Run, {
+  does: "Accept the work.",
+  who: reviewer,
+  refuse: [WroteIt.when(reviewerWroteIt)],
+  sets: { reviewer: "actor" },
+  emits: RunApproved,
+})
+
+export const reject = operation(Run, {
+  does: "Send it back to be done again.",
+  who: reviewer,
+  emits: RunRejected,
+})
 
 export const finish = operation(Task, {
   does: "Close the task.",
   who: system,
   emits: TaskFinished,
 })
-```
-
-```ts
-// task/task.ts
-import { read, thing } from "typebound"
-import { manager } from "../roles.ts"
-import { finish } from "./operations/finish.ts"
-import { plan } from "./operations/plan.ts"
-import { spend } from "./operations/spend.ts"
-import { Task } from "./record.ts"
-import { states } from "./states.ts"
-
-const show = read(Task, { does: "Look at one task.", who: manager, shows: ["title", "budget", "spent"] })
-
-export const task = thing(Task, {
-  states,
-  operations: { plan, spend, finish },
-  reads: { show },
-})
-```
-
-</details>
-
-One of its operations is worth a look:
-
-```ts
-// task/operations/spend.ts
-import { integer, operation, system } from "typebound"
-import { BudgetSpent } from "../errors.ts"
-import { TaskCharged } from "../events.ts"
-import { Task } from "../record.ts"
-import { overBudget } from "../rules.ts"
 
 export const spend = operation(Task, {
   does: "Set money aside for a run.",
@@ -357,19 +229,57 @@ export const spend = operation(Task, {
 })
 ```
 
-- `who: system` means nobody can ask for it. Only the app itself does it, when an event says so.
-- `sets: { spent: "work" }` is a **gap**. The plan says a new value is needed, and that somebody has to write the code for it.
+Only the system can call spend. Its `spent: "work"` field requires a calculation that we supply below.
 
-### 6. The whole app, on one page
+### 5. Reads and things
 
-A task never mentions runs, and a run never mentions how a task spends money. This file joins them:
+Read both things together to see which operations and queries each exposes.
 
 ```ts
-// factory.ts
+// reads.ts
+import { read } from "typebound"
+import { Run, Task } from "./records.ts"
+import { manager, reviewer } from "./roles.ts"
+
+export const queue = read(Run, {
+  does: "The runs waiting to be checked.",
+  who: reviewer,
+  where: { state: "checking" },
+  shows: ["task", "worker", "files"],
+})
+
+export const show = read(Task, { does: "Look at one task.", who: manager, shows: ["title", "budget", "spent"] })
+```
+
+```ts
+// things.ts
+import { thing } from "typebound"
+import { open, plan } from "./creates.ts"
+import { runStates, taskStates } from "./machines.ts"
+import { approve, finish, reject, spend, submit } from "./operations.ts"
+import { queue, show } from "./reads.ts"
+import { Run, Task } from "./records.ts"
+
+export const run = thing(Run, {
+  states: runStates,
+  operations: { open, submit, approve, reject },
+  reads: { queue },
+})
+
+export const task = thing(Task, {
+  states: taskStates,
+  operations: { plan, spend, finish },
+  reads: { show },
+})
+```
+
+### 6. The whole app
+
+```ts
+// app.ts
 import { app, on } from "typebound"
-import { RunApproved, RunOpened } from "./run/events.ts"
-import { run } from "./run/run.ts"
-import { task } from "./task/task.ts"
+import { RunApproved, RunOpened } from "./events.ts"
+import { run, task } from "./things.ts"
 
 export const factory = app({
   name: "factory",
@@ -386,18 +296,18 @@ What an event sets off is part of the same save. If the task can't afford the ru
 ### 7. Fill the gaps
 
 ```console
-$ npx typebound gaps factory.ts
-task.spend  task/work/spend.ts
+$ npx typebound gaps app.ts
+task.spend  work.ts
 ```
 
 One gap, so one function to write:
 
 ```ts
-// task/work/spend.ts
+// work.ts
 import type { Work } from "typebound"
-import type { spend as plan } from "../operations/spend.ts"
+import type { spend as spendPlan } from "./operations.ts"
 
-export const spend: Work<typeof plan> = ({ task, input }) => ({ spent: task.spent + input.cost })
+export const spend: Work<typeof spendPlan> = ({ task, input }) => ({ spent: task.spent + input.cost })
 ```
 
 It can only give back `spent`. It can't touch another field, set the state, or wait for the network. This is all the hand-written code in the app.
@@ -409,8 +319,8 @@ It can only give back `spent`. It can't touch another field, set the state, or w
 import { start } from "typebound"
 import { memory } from "typebound/memory"
 import { collect } from "typebound/signals"
-import { factory } from "./factory.ts"
-import { spend } from "./task/work/spend.ts"
+import { factory } from "./app.ts"
+import { spend } from "./work.ts"
 
 const signals = collect()
 const live = start(factory, { store: memory(), work: { task: { spend } }, telemetry: [signals] })
@@ -472,7 +382,7 @@ Look at the second one. Nobody told `run.open` about budgets. It sets off `task.
 ```ts
 // words.ts
 import { match, type Client } from "typebound"
-import type { factory } from "./factory.ts"
+import type { factory } from "./app.ts"
 
 type Opened = Awaited<ReturnType<Client<typeof factory>["run"]["open"]>>
 
@@ -493,7 +403,7 @@ Leave one out and it doesn't compile. Add one that can't happen and it doesn't c
 
 ## What falls out
 
-All of this comes from `factory.ts`. There is nothing to generate or keep in step.
+All of this comes from `app.ts`. There is nothing to generate or keep in step.
 
 ### An HTTP API and an SDK
 
@@ -504,9 +414,9 @@ import { start } from "typebound"
 import { http } from "typebound/http"
 import { listener } from "typebound/node"
 import { sqlite } from "typebound/sqlite"
-import { factory } from "./factory.ts"
+import { factory } from "./app.ts"
 import { personFor } from "./sign-in.ts"
-import { spend } from "./task/work/spend.ts"
+import { spend } from "./work.ts"
 
 const live = start(factory, { store: sqlite(factory, "factory.db"), work: { task: { spend } } })
 
@@ -520,7 +430,7 @@ Start it with `node server.ts`. `handle` takes a `Request` and gives back a `Res
 ```ts
 // sdk.ts
 import { connect } from "typebound/client"
-import type { factory } from "./factory.ts"
+import type { factory } from "./app.ts"
 
 const me = connect<typeof factory>({ url: "https://factory.example.com", key: "my key" })
 const answer = await me.run.approve("the run's id")
@@ -552,7 +462,7 @@ export const personFor = (key: string | null): Actor | null => people[key ?? ""]
 ```ts
 // cli.ts
 import { commandLine } from "typebound/cli"
-import { factory } from "./factory.ts"
+import { factory } from "./app.ts"
 
 const command = commandLine(factory, process.env)
 const { code, text } = await command(process.argv.slice(2))
@@ -608,7 +518,7 @@ $ node cli.ts task plan --title "Add search" --budget 500
 ```ts
 // tools.ts
 import { tools } from "typebound/agents"
-import { factory } from "./factory.ts"
+import { factory } from "./app.ts"
 
 for (const id of ["worker", "reviewer", "manager"]) {
   const mine = tools(factory, { id, roles: [id] })
@@ -673,7 +583,7 @@ You've been using it. `memory()` runs the real rules on a pretend database. Give
 ### The plan in plain English
 
 ```console
-$ npx typebound read factory.ts
+$ npx typebound read app.ts
 …
 ### run.approve
 
@@ -709,7 +619,7 @@ You declare the first group. The library works out the rest. A bug tells the cal
 
 A sandbox, a model or a bank can do the work and still never answer. Code usually guesses. A plan has to say:
 
-<!-- from: test/fixtures/factory/run/outside/launch.ts -->
+<!-- from: test/fixtures/factory/outside.ts -->
 ```ts
 export const launch = outside(Run, {
   does: "Start a sandbox for the worker.",
@@ -773,18 +683,18 @@ There's also the time, how long it took, the states, the request and the trace. 
 You say what you want. The agent writes the plan. You read it back in plain English and correct it. Only then does anybody write code.
 
 1. **The agent writes the plan** as the last part of its spec. Whatever you haven't decided, it lists under `undecided` instead of guessing. An app with an open question doesn't start.
-2. **You read it.** `npx typebound read factory.ts`
-3. **You approve it.** `npx typebound approve factory.ts` saves what you read as `PLAN.md`.
-4. **Agents fill the gaps**, one each. `npx typebound brief factory.ts task.spend` prints everything one agent needs, and nothing else.
-5. **CI holds them to it.** `npx typebound check factory.ts` fails if the plan is unsound, or isn't the one you approved.
+2. **You read it.** `npx typebound read app.ts`
+3. **You approve it.** `npx typebound approve app.ts` saves what you read as `PLAN.md`.
+4. **Agents fill the gaps**, one each. `npx typebound brief app.ts task.spend` prints everything one agent needs, and nothing else.
+5. **CI holds them to it.** `npx typebound check app.ts` fails if the plan is unsound, or isn't the one you approved.
 
 ```console
-$ npx typebound brief factory.ts task.spend
+$ npx typebound brief app.ts task.spend
 # Write the code for task.spend
 
 Set money aside for a run.
 
-Put this in `task/work/spend.ts`:
+Put this in `work.ts`:
 …
 - Already checked before your code runs: BudgetSpent.
 - It runs in the middle of a save, so it can't wait for anything. If it needs the network, the plan needs an outside call.
@@ -795,7 +705,7 @@ Put this in `task/work/spend.ts`:
 
 An agent that changes the plan to make its job easier shows up in step 5. `PLAN.md` ends with a fingerprint of every file the plan is made of, so that includes changes the words can't show, such as a limit that a rule imports from another file.
 
-- **Keep `start` and everything in `work/` out of `factory.ts`.** Otherwise writing that code counts as changing the plan.
+- **Keep `start` and `work.ts` out of `app.ts`.** Otherwise writing that code counts as changing the plan.
 - **Installed packages aren't covered.** Your lockfile holds those.
 - **An agent could still run `approve` itself.** Make changes to `PLAN.md` need your review, with a `CODEOWNERS` file for example.
 
@@ -810,25 +720,24 @@ These are some of the mistakes that don't compile. The test suite makes [each of
 
 ## Keep it tidy
 
-One folder for each thing. One file that puts it together.
+Group declarations by Typebound primitive. Start with `app.ts` for the links between things and `things.ts` for the operations each one exposes.
 
 ```text
-factory.ts               the whole app: its things, and what leads to what
-roles.ts
-PLAN.md                  what a person approved
-run/
-  run.ts                 the whole run: its states, operations and reads
-  record.ts              what it keeps
-  states.ts              where it can be
-  errors.ts              how it says no
-  rules.ts               when it says no
-  events.ts              what it announces
-  operations/approve.ts  one to a file
-  outside/launch.ts
-  work/launch.ts         the only code written by hand
+app.ts          things and event links
+things.ts       task, run and question
+records.ts      stored fields
+machines.ts     allowed transitions
+creates.ts      plan, open and ask
+operations.ts   changes to existing records
+reads.ts        queries
+events.ts       what happened
+roles.ts        who may act
+errors.ts       named refusals
+rules.ts        conditions for refusal
+outside.ts      calls to external services
+work.ts         implementations kept outside the approved plan
+PLAN.md         approved behavior and source fingerprints
 ```
-
-To understand the app, read `factory.ts`. To understand runs, read `run/run.ts`. Go further down only when you need to. A thing never imports another thing.
 
 ## Running it for real
 

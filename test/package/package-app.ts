@@ -1,9 +1,8 @@
 import { noAnswer, start, worked, type Client } from "typebound"
 import { connect } from "typebound/client"
 import { memory } from "typebound/memory"
-import { factory } from "./factory/factory.ts"
-import { cost } from "./factory/run/work/cost.ts"
-import { spend } from "./factory/task/work/spend.ts"
+import { factory } from "./factory/app.ts"
+import { cost, spend } from "./factory/work.ts"
 
 // Exported without types of their own, the way a library built on this one would.
 export { factory }
