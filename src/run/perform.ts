@@ -4,7 +4,7 @@ import type { RecordOf } from "../language/record.js"
 import type { Actor, Role } from "../language/role.js"
 import type { Refusal } from "../language/error.js"
 import type { Layout, Next, Step } from "../plan/layout.js"
-import { historyTable, laterTable, type Row } from "../stores/store.js"
+import { historyTable, laterTable, type Row, type Transaction } from "../stores/store.js"
 import type { AnyError } from "./answers.js"
 import type { Draft } from "./draft.js"
 import type { Trail } from "./trail.js"
@@ -27,6 +27,8 @@ type Asked = {
   /** What set this off, when nobody asked for it directly. */
   readonly because: string | null
   readonly request?: Request | null
+  /** For an outside answer, the state visit when its call was scheduled. */
+  readonly sinceVisit?: number | undefined
 }
 
 export type Moved = {
@@ -64,7 +66,10 @@ export async function perform(setting: Setting, asked: Asked, span: string): Pro
   if (before && !isTheirs(operation.who, actor, because !== null, before))
     return { ...no({ tag: "NotFound", thing, id: before.id }, from), because: "not theirs" }
   const to = step.arrows.get(from)
-  if (to === undefined)
+  if (
+    to === undefined ||
+    (before && asked.sinceVisit !== undefined && !(await stayedAllowed(draft, step, before, asked.sinceVisit)))
+  )
     return no(
       { tag: "WrongState", state: from, allows: Object.keys(plan.things.get(thing)?.states[from] ?? {}) },
       from,
@@ -109,6 +114,34 @@ export async function perform(setting: Setting, asked: Asked, span: string): Pro
 
 function no(error: Refused["error"], from?: string): Refused {
   return { ok: false, error, ...(from !== undefined && { from }) }
+}
+
+/** A call can span several states, but returning to one can't revive a cancelled call. */
+export async function stayedAllowed(tx: Transaction, step: Step, subject: Row, sinceVisit: number) {
+  if (!step.arrows.has(String(subject["state"]))) return false
+  // The move was allowed when scheduled and is allowed now. Only intervening states can rule it out.
+  let between = Number(subject["visit"]) - sinceVisit - 1
+  if (between <= 0) return true
+  if (step.arrows.size === 1) return false
+  const match = { thing: step.thing, subject: subject.id, scope: subject["scope"] }
+  let version = Number(subject["version"])
+  while (between > 0) {
+    const entries = await tx.find(historyTable, {
+      match,
+      order: ["version", "newest"],
+      until: ["version", version],
+      limit: 100,
+    })
+    if (!entries.length) return false
+    // Every entry gets a version, but only a change of state counts as a visit.
+    for (const entry of entries) {
+      version = Number(entry["version"]) - 1
+      if (entry["from"] === entry["to"]) continue
+      if (!step.arrows.has(String(entry["from"]))) return false
+      if (--between === 0) return true
+    }
+  }
+  return false
 }
 
 async function load({ draft, actor }: Setting, thing: string, id: string | null) {

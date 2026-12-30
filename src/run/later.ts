@@ -5,7 +5,7 @@ import { spanId, traceId, traceparent } from "../signals/signal.js"
 import { historyTable, laterTable, type Row, type Transaction } from "../stores/store.js"
 import { draft, type Draft } from "./draft.js"
 import { observed, type Engine, type Result } from "./engine.js"
-import { perform, visible, type Moved, type Refused } from "./perform.js"
+import { perform, stayedAllowed, visible, type Moved, type Refused } from "./perform.js"
 import type { Trail } from "./trail.js"
 import type { Ending, OutsideCall } from "./work.js"
 
@@ -59,17 +59,18 @@ async function reserve(plan: Engine["plan"], tx: Transaction, row: Row, now: num
   const call = plan.calls.get(String(row["name"]))
   const subject = await tx.get(String(row["thing"]), String(row["subject"]))
   const tries = Number(row["tries"])
-  const stillWanted = call && subject && call.worked.arrows.has(String(subject["state"]))
-  if (!call || !subject || (tries === 0 && !stillWanted)) {
+  // Even after cancellation, look up what happened to a call that may have been sent.
+  const look = tries > 0 && call?.outside.ifUnsure === "look"
+  if (!call || !subject || (!look && !(await stayedAllowed(tx, call.worked, subject, Number(row["visit"]))))) {
     await tx.remove(laterTable, row.id)
     return {}
   }
-  const { within, ifUnsure, sends, record } = call.outside
+  const { within, sends, record } = call.outside
   await tx.put(laterTable, { ...row, tries: tries + 1, at: now + within + grace })
   const job: Job = {
     id: row.id,
     name: call.name,
-    how: tries > 0 && ifUnsure === "look" ? "look" : "send",
+    how: look ? "look" : "send",
     tries: tries + 1,
     within,
     sends: visible(record, subject, [...sends]),
@@ -185,6 +186,7 @@ async function land(
     const given = { ...(gives?.ok && gives.value), ...(ending.ending === "refused" && { why: ending.why }) }
     const done = await causedMove(engine, step, job.sends.id, given, {
       because: job.name,
+      sinceVisit: Number(row["visit"]),
       actor,
       changes,
       trail,
@@ -234,7 +236,7 @@ function save(changes: Draft, trail: Trail, span: string) {
   return trail.time("save", "client", span, changes.save, () => "done")
 }
 
-type Cause = { because: string; actor: Actor; changes: Draft; trail: Trail; span: string }
+type Cause = { because: string; sinceVisit?: number; actor: Actor; changes: Draft; trail: Trail; span: string }
 
 /** Make a move nobody asked for. If it is refused, nothing it did is kept, but the job is still over. */
 async function causedMove(
@@ -245,7 +247,7 @@ async function causedMove(
   cause: Cause,
 ): Promise<Moved | Refused> {
   const { plan, ids, work, clock } = engine
-  const { because, actor, changes, trail, span } = cause
+  const { because, sinceVisit, actor, changes, trail, span } = cause
   const input = Object.fromEntries(
     Object.keys(step.operation.input).map((name) => [name, Reflect.get(given, name) ?? null]),
   )
@@ -255,7 +257,7 @@ async function causedMove(
     step.name,
     "internal",
     span,
-    (inner) => perform(setting, { step, id, input, because }, inner),
+    (inner) => perform(setting, { step, id, input, because, sinceVisit }, inner),
     (result) => (result.ok ? "done" : result.error.tag),
   )
   if (done.ok) await attempt.save()

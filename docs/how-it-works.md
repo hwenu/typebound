@@ -81,10 +81,14 @@ Then a worker picks the note up:
 
 If no answer comes in time, it isn't guessed. With `ifUnsure: "look"` it asks what happened after 5 seconds, 30 seconds, 2 minutes, 10 minutes and an hour. After that it makes the `noAnswer` move, and somebody has to look. Nothing was sent twice.
 
+If another worker takes over, only that worker can save the answer or set the next wait. A reply from the first worker shows up in the signals as a repeat.
+
 Two things can go wrong with timing, and both are covered:
 
 - **It's no longer wanted before it starts.** The task was cancelled first. The call is never made.
 - **It's no longer wanted when it answers.** The run moved on while the sandbox was starting. Nothing moves, but the answer goes into the history. Something outside is running, and now you know which one.
+
+A call can span several states that all allow its move. Once a state rules it out, coming back doesn't revive it. If your plan lets you cancel and reopen a task, a lookup can still tell you what happened to the old call without charging the reopened task.
 
 ## Deadlines
 
