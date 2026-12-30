@@ -90,7 +90,7 @@ export function app<const T extends Things, const W extends readonly Link[] = []
   readonly things: T & KeyedByName<T>
   readonly when?: W
   readonly undecided?: readonly string[]
-}): App<T, W>
+}): App<T, NoInfer<W>>
 export function app(parts: Pick<App, "name" | "things"> & Partial<Pick<App, "when" | "undecided">>): App {
   const { name, things, when = [], undecided = [] } = parts
   return { name, things, when, undecided }

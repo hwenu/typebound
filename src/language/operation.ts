@@ -87,11 +87,11 @@ export function operation<
   parts: Parts<RecordOf<N, F>, Who, I, X, P, E> & { readonly sets?: S },
 ): Operation<{
   record: RecordOf<N, F>
-  input: I
-  errors: RefusedAs<X>
-  work: Worked<S>
-  sets: keyof S & string
-  shows: P
+  input: NoInfer<I>
+  errors: RefusedAs<NoInfer<X>>
+  work: Worked<NoInfer<S>>
+  sets: keyof NoInfer<S> & string
+  shows: NoInfer<P>
   event: E
   role: RoleName<Who>
   creates: false
@@ -117,11 +117,11 @@ export function create<
   parts: Parts<RecordOf<N, F>, Who, I, X, P, E> & { readonly sets: S & Missing<F, S> },
 ): Operation<{
   record: RecordOf<N, F>
-  input: I
-  errors: RefusedAs<X>
-  work: Worked<S>
-  sets: keyof S & string
-  shows: P
+  input: NoInfer<I>
+  errors: RefusedAs<NoInfer<X>>
+  work: Worked<NoInfer<S>>
+  sets: keyof NoInfer<S> & string
+  shows: NoInfer<P>
   event: E
   role: RoleName<Who>
   creates: true

@@ -90,11 +90,15 @@ if (!approved.ok && approved.error.tag === "NoFiles") throw approved
 const always = { NotAllowed: () => 0, NotFound: () => 0, WrongState: () => 0, RequestReused: () => 0, Broken: () => 0 }
 // mistake: forgetting an error
 match(approved, { ok: () => 1, ...always })
+// mistake: keeping a handler for an error that can't happen any more
+match(approved, { ok: () => 1, ...always, WroteIt: () => 0, NoFiles: () => 0 })
 const opened = await live.as({ id: "ada", roles: ["manager"] }).run.open({ task: "t1", worker: "pi", cost: 1 })
 // mistake: forgetting an error that comes from another thing
 match(opened, { ok: () => 1, ...always, BadInput: () => 0 })
 // mistake: leaving out input
 bo.run.submit("r1")
+// mistake: putting the options where the input goes
+bo.run.approve("r1", { request: "mine" })
 // mistake: asking for something only the app itself may do
 bo.run.begin("r1", { sandbox: "x" })
 // mistake: asking for something that isn't in the plan

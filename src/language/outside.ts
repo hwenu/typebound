@@ -58,7 +58,7 @@ export function outside<
     readonly refused: Lands<N, { readonly why: string }, Refused>
     readonly noAnswer: Lands<N, {}, NoAnswer>
   },
-): Outside<{ record: RecordOf<N, F>; sends: S; gives: G; unsure: U }>
+): Outside<{ record: RecordOf<N, F>; sends: NoInfer<S>; gives: NoInfer<G>; unsure: U }>
 export function outside(
   record: RecordOf,
   parts: Pick<Outside, "does" | "after" | "within" | "ifUnsure" | "worked" | "refused" | "noAnswer"> & {

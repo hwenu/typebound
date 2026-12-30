@@ -24,8 +24,9 @@ export type Options = {
 
 type Flat<T> = { [K in keyof T]: T[K] } & {}
 type FieldsOf<R> = R extends RecordOf<string, infer F> ? F : never
+type Nothing = Readonly<Record<string, never>>
 type Takes<I extends Fields, O> = [Required<I>] extends [never]
-  ? [input?: InputOf<I>, options?: O]
+  ? [input?: [keyof I] extends [never] ? Nothing : InputOf<I>, options?: O]
   : [input: InputOf<I>, options?: O]
 type MayBeBad<I> = [keyof I] extends [never] ? never : BadInput
 

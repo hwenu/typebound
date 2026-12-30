@@ -52,8 +52,10 @@ type Handlers<A> = {
 } & { readonly [T in Failed<A>["tag"]]: (error: Extract<Failed<A>, { readonly tag: T }>) => unknown }
 type Results<H> = { [K in keyof H]: H[K] extends (...given: never[]) => infer R ? R : never }[keyof H]
 
-/** Handle every way it can end. Leaving one out doesn't compile. */
-export function match<A extends Answer<unknown, Tagged>, H extends Handlers<A>>(answer: A, handlers: H): Results<H>
+type NoOthers<H, A> = { readonly [K in Exclude<keyof H, keyof Handlers<A>>]: { "this can't happen": never } }
+
+/** Handle every way it can end. Leaving one out doesn't compile, and nor does one that can't happen. */
+export function match<A extends Answer<unknown, Tagged>, H extends Handlers<A>>(answer: A, handlers: H & NoOthers<H, A>): Results<H>
 export function match(answer: Answer, handlers: Record<string, ((given: unknown) => unknown) | undefined>): unknown {
   const handler = answer.ok ? handlers["ok"] : handlers[answer.error.tag]
   return handler?.(answer.ok ? answer : answer.error)

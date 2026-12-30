@@ -54,8 +54,8 @@ export function thing<
   record: RecordOf<N, F>
   states: A
   operations: O
-  reads: R
-  outside: C
+  reads: NoInfer<R>
+  outside: NoInfer<C>
   timeouts: Timeouts
   undecided: readonly string[]
 }>

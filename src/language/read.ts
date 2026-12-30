@@ -60,7 +60,7 @@ export function read<
 >(
   record: RecordOf<N, F>,
   parts: Asked<Who, I> & { readonly where: Where<F, I>; readonly shows: readonly P[] },
-): Read<{ record: RecordOf<N, F>; input: I; shows: P; gives: {}; answer: "many"; role: RoleName<Who> }>
+): Read<{ record: RecordOf<N, F>; input: NoInfer<I>; shows: P; gives: {}; answer: "many"; role: RoleName<Who> }>
 /** An answer that code works out, such as a total. The plan says exactly what comes back. */
 export function read<
   const N extends string,
@@ -71,7 +71,7 @@ export function read<
 >(
   record: RecordOf<N, F>,
   parts: Asked<Who, I> & { readonly gives: G },
-): Read<{ record: RecordOf<N, F>; input: I; shows: never; gives: G; answer: "worked out"; role: RoleName<Who> }>
+): Read<{ record: RecordOf<N, F>; input: NoInfer<I>; shows: never; gives: G; answer: "worked out"; role: RoleName<Who> }>
 export function read(
   record: RecordOf,
   parts: Asked<Many<Role>, Fields> & {

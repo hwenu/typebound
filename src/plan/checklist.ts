@@ -19,14 +19,17 @@ export function untested(app: App, events: readonly WideEvent[]): string[] {
     .map((one) => one.name)
 }
 
-function operationCases({ steps }: Layout): Case[] {
-  return [...steps.values()].flatMap(({ name, operation, arrows, causes }) => {
+function operationCases({ steps, timeouts }: Layout): Case[] {
+  return [...steps.values()].flatMap((step) => {
+    const { name, operation, arrows, causes } = step
     const asked = operation.who.some((role) => role.role !== "system")
     const declared = operation.refuse.map(({ error: { tag } }): Case => ({
       name: `${name} says ${tag}`,
       seen: (event) => event.outcome === tag && (event.in ?? event.name) === name,
     }))
-    const set = causes.length ? [{ name: `${name} is set off`, seen: (event: WideEvent) => event.then.includes(name) }] : []
+    // Running out of time has a case of its own.
+    const deadlines = timeouts.filter((timeout) => timeout.step === step).length
+    const set = causes.length > deadlines ? [{ name: `${name} is set off`, seen: (event: WideEvent) => event.then.includes(name) }] : []
     if (!asked) return [...set, ...declared]
     const mine = (outcome: string, more: (event: WideEvent) => boolean = () => true) => (event: WideEvent) =>
       event.kind === "operation" && event.name === name && event.in === null && event.outcome === outcome && more(event)
