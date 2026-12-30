@@ -59,12 +59,16 @@ export async function perform(setting: Setting, asked: Asked, span: string): Pro
   const before = operation.creates ? null : await load(setting, thing, asked.id)
   if (!operation.creates && !before) return no({ tag: "NotFound", thing, id: asked.id ?? "" })
   const from = before ? String(before["state"]) : "new"
-  if (because !== null && !allowed(operation.who, actor, true)) return no({ tag: "NotAllowed", needs: names(operation.who) }, from)
+  if (because !== null && !allowed(operation.who, actor, true))
+    return no({ tag: "NotAllowed", needs: names(operation.who) }, from)
   if (before && !isTheirs(operation.who, actor, because !== null, before))
     return { ...no({ tag: "NotFound", thing, id: before.id }, from), because: "not theirs" }
   const to = step.arrows.get(from)
   if (to === undefined)
-    return no({ tag: "WrongState", state: from, allows: Object.keys(plan.things.get(thing)?.states[from] ?? {}) }, from)
+    return no(
+      { tag: "WrongState", state: from, allows: Object.keys(plan.things.get(thing)?.states[from] ?? {}) },
+      from,
+    )
 
   const seen = { input, actor, now, ...(before && { [record.name]: visible(record, before) }) }
   for (const refusal of operation.refuse) {
@@ -130,7 +134,11 @@ export function names(who: readonly Role[]): string[] {
 }
 
 /** The thing as the plan describes it, without the columns the library keeps for itself. */
-export function visible(record: RecordOf, row: Row, only = Object.keys(record.fields)): Row & { readonly state: unknown } {
+export function visible(
+  record: RecordOf,
+  row: Row,
+  only = Object.keys(record.fields),
+): Row & { readonly state: unknown } {
   return { id: row.id, state: row["state"], ...Object.fromEntries(only.map((name) => [name, row[name] ?? null])) }
 }
 
@@ -142,7 +150,11 @@ function askRule(refusal: Refusal, seen: object): false | Readonly<Record<string
 }
 
 /** Work out each new value from where the plan says it comes from. */
-function workOut({ work }: Setting, step: Step, seen: Readonly<Record<string, unknown>> & { actor: Actor; now: number }) {
+function workOut(
+  { work }: Setting,
+  step: Step,
+  seen: Readonly<Record<string, unknown>> & { actor: Actor; now: number },
+) {
   const { operation, thing, move, name } = step
   const byHand = Object.keys(operation.sets).filter((field) => operation.sets[field] === "work")
   const written = byHand.length ? run(work[thing]?.[move], seen, name) : {}
@@ -160,11 +172,17 @@ function isField(entry: (string | Fields[string] | undefined)[]): entry is [stri
 function run(code: unknown, seen: object, name: string): unknown {
   if (typeof code !== "function") throw new TypeError(`${name} has no code`)
   const made: unknown = Reflect.apply(code, undefined, [seen])
-  if (made instanceof Promise) throw new TypeError(`The code for ${name} can't wait for anything. Use outside() for that`)
+  if (made instanceof Promise)
+    throw new TypeError(`The code for ${name} can't wait for anything. Use outside() for that`)
   return made
 }
 
-function valueFrom(source: Source, field: string, seen: Readonly<Record<string, unknown>> & { actor: Actor; now: number }, made: object) {
+function valueFrom(
+  source: Source,
+  field: string,
+  seen: Readonly<Record<string, unknown>> & { actor: Actor; now: number },
+  made: object,
+) {
   if (typeof source === "object") return source.fixed
   if (source === "actor") return seen.actor.id
   if (source === "now") return seen.now
@@ -176,10 +194,18 @@ function valueFrom(source: Source, field: string, seen: Readonly<Record<string, 
 export function checked(fields: Fields, given: unknown, who: string): Record<string, unknown> {
   const parsed = parse(fields, given)
   if (parsed.ok) return parsed.value
-  throw new TypeError(`${who} gave the wrong thing: ${parsed.problems.map((one) => `${one.field} needs ${one.needs}`).join("; ")}`)
+  throw new TypeError(
+    `${who} gave the wrong thing: ${parsed.problems.map((one) => `${one.field} needs ${one.needs}`).join("; ")}`,
+  )
 }
 
-async function sharedValue(setting: Setting, record: RecordOf, thing: string, changed: Record<string, unknown>, id: string) {
+async function sharedValue(
+  setting: Setting,
+  record: RecordOf,
+  thing: string,
+  changed: Record<string, unknown>,
+  id: string,
+) {
   for (const [field, value] of Object.entries(changed)) {
     if (!record.fields[field]?.unique || value === null) continue
     const match = { scope: setting.actor.scope ?? "", [field]: value }
@@ -217,21 +243,43 @@ async function remember({ draft, ids, actor, now, trail }: Setting, asked: Asked
 /** Outside calls and deadlines are saved with the change, so a crash can't lose them. */
 async function schedule(setting: Setting, step: Step, row: Row, entered: boolean, span: string) {
   const { plan, draft, ids, now, trail } = setting
-  const common = { thing: step.thing, subject: row.id, scope: row["scope"], visit: row["visit"], tries: 0, trace: trail.trace, parent: span }
+  const common = {
+    thing: step.thing,
+    subject: row.id,
+    scope: row["scope"],
+    visit: row["visit"],
+    tries: 0,
+    trace: trail.trace,
+    parent: span,
+  }
   for (const call of plan.calls.values())
     if (call.thing === step.thing && call.outside.after === step.operation.emits)
       await draft.put(laterTable, { ...common, id: ids(), kind: "outside", name: call.name, at: now })
   if (!entered) return
   for (const timeout of plan.timeouts)
     if (timeout.thing === step.thing && timeout.state === row["state"])
-      await draft.put(laterTable, { ...common, id: ids(), kind: "deadline", name: timeout.step.name, at: now + timeout.after })
+      await draft.put(laterTable, {
+        ...common,
+        id: ids(),
+        kind: "deadline",
+        name: timeout.step.name,
+        at: now + timeout.after,
+      })
 }
 
-async function setOff(setting: Setting, next: Next, cause: Step, row: Row, parent: string): Promise<Refused | { ok: true; then: string[] }> {
+async function setOff(
+  setting: Setting,
+  next: Next,
+  cause: Step,
+  row: Row,
+  parent: string,
+): Promise<Refused | { ok: true; then: string[] }> {
   const { step, link, field } = next
   const { event } = link
   const payload = { ...visible(event.record, row, [...event.carries]), [event.record.name]: row.id }
-  const input = Object.fromEntries(Object.keys(step.operation.input).map((name) => [name, Reflect.get(payload, name) ?? null]))
+  const input = Object.fromEntries(
+    Object.keys(step.operation.input).map((name) => [name, Reflect.get(payload, name) ?? null]),
+  )
   const targets = await targetsOf(setting, next, row, payload)
   const then: string[] = []
   for (const id of targets) {
@@ -248,13 +296,22 @@ async function setOff(setting: Setting, next: Next, cause: Step, row: Row, paren
   }
   return { ok: true, then }
 
-  async function targetsOf({ draft }: Setting, { step }: Next, row: Row, payload: object): Promise<(string | null)[]> {
+  async function targetsOf(
+    { draft }: Setting,
+    { step }: Next,
+    row: Row,
+    payload: object,
+  ): Promise<(string | null)[]> {
     if (step.operation.creates) return [null]
     if (!link.each) {
       const id: unknown = field === null ? row.id : Reflect.get(payload, field)
       return typeof id === "string" ? [id] : []
     }
-    const match = { scope: row["scope"], ...(field !== null && { [field]: row.id }), state: [...step.arrows.keys()] }
+    const match = {
+      scope: row["scope"],
+      ...(field !== null && { [field]: row.id }),
+      state: [...step.arrows.keys()],
+    }
     const rows = await draft.find(step.thing, { match, order: ["since", "oldest"], limit: everyRow })
     return rows.map(({ id }) => id)
   }

@@ -71,7 +71,14 @@ export function read<
 >(
   record: RecordOf<N, F>,
   parts: Asked<Who, I> & { readonly gives: G },
-): Read<{ record: RecordOf<N, F>; input: NoInfer<I>; shows: never; gives: G; answer: "worked out"; role: RoleName<Who> }>
+): Read<{
+  record: RecordOf<N, F>
+  input: NoInfer<I>
+  shows: never
+  gives: G
+  answer: "worked out"
+  role: RoleName<Who>
+}>
 export function read(
   record: RecordOf,
   parts: Asked<Many<Role>, Fields> & {
@@ -82,5 +89,15 @@ export function read(
 ): Read {
   const { does, who, input = {}, where, shows = [], gives } = parts
   const answer = gives ? "worked out" : where ? "many" : "one"
-  return { type: "read", record, does, who: many(who), input, answer, where: where ?? {}, shows, gives: gives ?? {} }
+  return {
+    type: "read",
+    record,
+    does,
+    who: many(who),
+    input,
+    answer,
+    where: where ?? {},
+    shows,
+    gives: gives ?? {},
+  }
 }

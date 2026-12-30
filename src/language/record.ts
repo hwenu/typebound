@@ -9,7 +9,10 @@ export type RecordOf<Name extends string = string, F extends Fields = Fields> = 
 export type RowOf<R> =
   R extends RecordOf<string, infer F> ? { readonly id: string; readonly state: string } & Values<F> : never
 
-export function record<const Name extends string, const F extends Fields>(name: Name, fields: F): RecordOf<Name, F> {
+export function record<const Name extends string, const F extends Fields>(
+  name: Name,
+  fields: F,
+): RecordOf<Name, F> {
   return { name, fields }
 }
 

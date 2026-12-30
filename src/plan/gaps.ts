@@ -15,11 +15,18 @@ export function gaps(app: App): Gap[] {
   const { steps, reads, calls } = layout(app)
   const found: Gap[] = []
   for (const { name, thing, move, operation } of steps.values())
-    if (Object.values(operation.sets).includes("work")) found.push({ name, thing, part: move, kind: "operation", functions: [] })
+    if (Object.values(operation.sets).includes("work"))
+      found.push({ name, thing, part: move, kind: "operation", functions: [] })
   for (const { name, thing, read } of reads.values())
     if (read.answer === "worked out") found.push({ name, thing, part: partOf(name), kind: "read", functions: [] })
   for (const { name, thing, outside } of calls.values())
-    found.push({ name, thing, part: partOf(name), kind: "outside", functions: outside.ifUnsure === "look" ? ["send", "look"] : ["send"] })
+    found.push({
+      name,
+      thing,
+      part: partOf(name),
+      kind: "outside",
+      functions: outside.ifUnsure === "look" ? ["send", "look"] : ["send"],
+    })
   return found
 }
 

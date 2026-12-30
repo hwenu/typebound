@@ -1,15 +1,6 @@
 /** The kinds of value a thing can keep, an input can take and an error can carry. */
 export type Kind =
-  | "text"
-  | "number"
-  | "integer"
-  | "boolean"
-  | "time"
-  | "person"
-  | "choice"
-  | "list"
-  | "group"
-  | "id"
+  "text" | "number" | "integer" | "boolean" | "time" | "person" | "choice" | "list" | "group" | "id"
 
 /**
  * One field. `Value` is what TypeScript sees. `Mark` remembers how it was described,
@@ -119,7 +110,8 @@ function parseGroup(fields: Fields, raw: unknown, path: string, problems: Proble
     return value
   }
   for (const name of Object.keys(raw))
-    if (!Object.hasOwn(fields, name)) problems.push({ field: path + name, needs: "to be left out: it isn't in the plan" })
+    if (!Object.hasOwn(fields, name))
+      problems.push({ field: path + name, needs: "to be left out: it isn't in the plan" })
   for (const [name, field] of Object.entries(fields)) {
     const given = Object.hasOwn(raw, name) ? raw[name] : undefined
     value[name] = parseField(field, given, path + name, problems)

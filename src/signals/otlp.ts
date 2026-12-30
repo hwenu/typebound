@@ -19,7 +19,14 @@ export type Exporter = Required<Sink> & {
 const mostWaiting = 5_000
 
 /** Send traces, wide events and metrics to any tool that speaks OpenTelemetry. */
-export function otlp({ url, headers = {}, service, every = 5_000, fetch: send = fetch, onLost }: Settings): Exporter {
+export function otlp({
+  url,
+  headers = {},
+  service,
+  every = 5_000,
+  fetch: send = fetch,
+  onLost,
+}: Settings): Exporter {
   const counts = counter()
   const started = nano(Date.now())
   let events: WideEvent[] = []
@@ -48,24 +55,49 @@ export function otlp({ url, headers = {}, service, every = 5_000, fetch: send = 
     const { attempts, totals } = counts.read()
     const now = nano(Date.now())
     const sums = [
-      ...totals.map(({ name, field, total }) => ({ name: `typebound.${name}.${field}`, points: [{ attributes: [], asDouble: total }] })),
+      ...totals.map(({ name, field, total }) => ({
+        name: `typebound.${name}.${field}`,
+        points: [{ attributes: [], asDouble: total }],
+      })),
       { name: "typebound.signals.lost", points: [{ attributes: [], asInt: String(lost) }] },
     ]
     const times = { startTimeUnixNano: started, timeUnixNano: now }
     await Promise.all([
-      sentSpans.length && post("traces", { resourceSpans: [{ ...about, scopeSpans: [{ scope, spans: sentSpans.map(spanJson) }] }] }),
-      sentEvents.length && post("logs", { resourceLogs: [{ ...about, scopeLogs: [{ scope, logRecords: sentEvents.map(eventJson) }] }] }),
+      sentSpans.length &&
+        post("traces", { resourceSpans: [{ ...about, scopeSpans: [{ scope, spans: sentSpans.map(spanJson) }] }] }),
+      sentEvents.length &&
+        post("logs", {
+          resourceLogs: [{ ...about, scopeLogs: [{ scope, logRecords: sentEvents.map(eventJson) }] }],
+        }),
       post("metrics", {
-        resourceMetrics: [{
-          ...about,
-          scopeMetrics: [{
-            scope,
-            metrics: [
-              { name: "typebound.attempts", unit: "ms", histogram: { aggregationTemporality: 2, dataPoints: attempts.map((one) => ({ ...times, ...measureJson(one) })) } },
-              ...sums.map(({ name, points }) => ({ name, sum: { aggregationTemporality: 2, isMonotonic: true, dataPoints: points.map((point) => ({ ...times, ...point })) } })),
+        resourceMetrics: [
+          {
+            ...about,
+            scopeMetrics: [
+              {
+                scope,
+                metrics: [
+                  {
+                    name: "typebound.attempts",
+                    unit: "ms",
+                    histogram: {
+                      aggregationTemporality: 2,
+                      dataPoints: attempts.map((one) => ({ ...times, ...measureJson(one) })),
+                    },
+                  },
+                  ...sums.map(({ name, points }) => ({
+                    name,
+                    sum: {
+                      aggregationTemporality: 2,
+                      isMonotonic: true,
+                      dataPoints: points.map((point) => ({ ...times, ...point })),
+                    },
+                  })),
+                ],
+              },
             ],
-          }],
-        }],
+          },
+        ],
       }),
     ])
   }
@@ -76,7 +108,7 @@ export function otlp({ url, headers = {}, service, every = 5_000, fetch: send = 
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     })
-    if (!response.ok) throw new Error(`The collector refused ${signal} with ${response.status}`)
+    if (!response.ok) throw new CollectorRefused(signal, response.status)
   }
 
   return {
@@ -86,6 +118,13 @@ export function otlp({ url, headers = {}, service, every = 5_000, fetch: send = 
       counts.event?.(event)
       keep(events, event)
     },
+  }
+}
+
+export class CollectorRefused extends Error {
+  override readonly name = "CollectorRefused"
+  constructor(signal: string, status: number) {
+    super(`The collector refused ${signal} with ${status}`)
   }
 }
 
@@ -100,7 +139,10 @@ function spanJson({ trace, span, parent, name, kind, at, ms, status, outcome, bu
     kind: spanKinds[kind],
     startTimeUnixNano: nano(at),
     endTimeUnixNano: nano(at + ms),
-    attributes: attributes({ "typebound.outcome": outcome, ...(bug && { "exception.type": bug.type, "code.location": bug.where }) }),
+    attributes: attributes({
+      "typebound.outcome": outcome,
+      ...(bug && { "exception.type": bug.type, "code.location": bug.where }),
+    }),
     status: { code: status === "ok" ? 1 : 2 },
   }
 }
@@ -117,7 +159,16 @@ function eventJson(event: WideEvent) {
     body: { stringValue: `${name} ${event.outcome}` },
     traceId: trace,
     spanId: span,
-    attributes: attributes({ name, ms, group, ...rest, ...Object.fromEntries(Object.entries(logged).map(([key, value]) => [`logged.${key}`, value])) }, "typebound."),
+    attributes: attributes(
+      {
+        name,
+        ms,
+        group,
+        ...rest,
+        ...Object.fromEntries(Object.entries(logged).map(([key, value]) => [`logged.${key}`, value])),
+      },
+      "typebound.",
+    ),
   }
 }
 
@@ -140,7 +191,8 @@ function attributes(values: Readonly<Record<string, unknown>>, prefix = "") {
 function valueJson(value: unknown): object {
   if (typeof value === "string") return { stringValue: value }
   if (typeof value === "boolean") return { boolValue: value }
-  if (typeof value === "number") return Number.isSafeInteger(value) ? { intValue: String(value) } : { doubleValue: value }
+  if (typeof value === "number")
+    return Number.isSafeInteger(value) ? { intValue: String(value) } : { doubleValue: value }
   if (Array.isArray(value)) return { arrayValue: { values: value.map(valueJson) } }
   return { stringValue: JSON.stringify(value) }
 }

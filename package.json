@@ -1,14 +1,35 @@
 {
   "name": "typebound",
-  "version": "0.3.0",
-  "description": "Declare typed operations, permissions, refusals and events in TypeScript.",
+  "version": "0.4.0",
+  "description": "Write down what your app does: its states, operations, errors and events. Get an SDK, an API, a command line, agent tools, tests and telemetry from it.",
+  "keywords": [
+    "state-machine",
+    "typed-errors",
+    "agents",
+    "mcp",
+    "telemetry",
+    "convex",
+    "typescript",
+    "declarative",
+    "sdk"
+  ],
   "type": "module",
   "sideEffects": false,
   "license": "UNLICENSED",
-  "repository": "github:hwenu/typebound",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hwenu/typebound.git"
+  },
+  "homepage": "https://github.com/hwenu/typebound#readme",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "typebound": "dist/bin.js"
+  },
   "files": [
     "dist",
-    "docs/*.md"
+    "docs"
   ],
   "exports": {
     ".": {
@@ -55,10 +76,9 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "prepack": "npm run build",
-    "check": "node scripts/check.mjs && node scripts/negative.mjs",
-    "test": "npm run build && npm run check && node --test test/*.test.ts test/*.test.mjs && node scripts/mutations.mjs && node scripts/consumer.mjs",
-    "test:proof": "node test/proof/run.mjs",
-    "test:stress": "npm run build && node test/stress/run.mjs"
+    "check": "prettier --check . && node scripts/rules.mjs && node scripts/mistakes.mjs",
+    "test": "npm run build && npm run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts && node scripts/package.mjs",
+    "test:convex": "npm run build && node scripts/convex.mjs"
   },
   "peerDependencies": {
     "convex": "^1.52.0"
@@ -75,8 +95,5 @@
     "convex-test": "0.0.76",
     "prettier": "3.10.3",
     "typescript": "6.0.3"
-  },
-  "bin": {
-    "typebound": "./dist/bin.js"
   }
 }

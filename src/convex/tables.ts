@@ -8,10 +8,16 @@ import { historyTable, laterTable } from "../stores/store.js"
 
 type Own = { readonly scope: string; readonly version: number; readonly visit: number; readonly since: number }
 type Table<Row> = TableDefinition<VObject<Row, {}, "required", string>, Indexes>
-type Indexes = { byKey: ["id", "_creationTime"]; byState: ["scope", "state", "since", "_creationTime"]; byScope: ["scope", "since", "_creationTime"] }
-type Kept<A> =
-  A extends App<infer T> ? { [K in keyof T]: Table<RowOf<T[K]["about"]["record"]> & Own> } : never
-export type Tables<A> = Kept<A> & { [historyTable]: Table<Record<string, unknown>>; [laterTable]: Table<Record<string, unknown>> }
+type Indexes = {
+  byKey: ["id", "_creationTime"]
+  byState: ["scope", "state", "since", "_creationTime"]
+  byScope: ["scope", "since", "_creationTime"]
+}
+type Kept<A> = A extends App<infer T> ? { [K in keyof T]: Table<RowOf<T[K]["about"]["record"]> & Own> } : never
+export type Tables<A> = Kept<A> & {
+  [historyTable]: Table<Record<string, unknown>>
+  [laterTable]: Table<Record<string, unknown>>
+}
 
 /** The database tables a plan needs. Spread them into `defineSchema`, beside any of your own. */
 export function tables<const A extends App>(app: A): Tables<A>
@@ -33,16 +39,38 @@ export function tables(app: App): object {
 const own = { id: v.string(), scope: v.string(), version: v.number(), visit: v.number(), since: v.number() }
 const orNull = v.union(v.string(), v.null())
 const history = defineTable({
-  id: v.string(), scope: v.string(), at: v.number(), by: v.string(), operation: v.string(), thing: v.string(), subject: v.string(),
-  from: v.string(), to: v.string(), event: v.string(), because: orNull, changed: v.any(), version: v.number(), trace: v.string(),
-  request: orNull, terms: orNull,
+  id: v.string(),
+  scope: v.string(),
+  at: v.number(),
+  by: v.string(),
+  operation: v.string(),
+  thing: v.string(),
+  subject: v.string(),
+  from: v.string(),
+  to: v.string(),
+  event: v.string(),
+  because: orNull,
+  changed: v.any(),
+  version: v.number(),
+  trace: v.string(),
+  request: orNull,
+  terms: orNull,
 })
   .index("byKey", ["id"])
   .index("byRequest", ["request", "at"])
   .index("bySubject", ["thing", "subject", "version"])
 const later = defineTable({
-  id: v.string(), scope: v.string(), at: v.number(), kind: v.string(), name: v.string(), thing: v.string(), subject: v.string(),
-  visit: v.number(), tries: v.number(), trace: v.string(), parent: orNull,
+  id: v.string(),
+  scope: v.string(),
+  at: v.number(),
+  kind: v.string(),
+  name: v.string(),
+  thing: v.string(),
+  subject: v.string(),
+  visit: v.number(),
+  tries: v.number(),
+  trace: v.string(),
+  parent: orNull,
 })
   .index("byKey", ["id"])
   .index("byTime", ["at"])
@@ -72,4 +100,3 @@ function required({ kind, of, fields }: Field): AnyValidator {
   if (kind === "list") return v.array(of ? validator(of) : v.any())
   return kind === "group" ? v.object(validators(fields ?? {})) : v.string()
 }
-

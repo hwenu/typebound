@@ -26,9 +26,19 @@ export function metrics(): Metrics {
 
   function event({ name, kind, outcome, group, ms, logged, could, repeat }: WideEvent) {
     const key = JSON.stringify([name, kind, outcome])
-    const last = attempts.get(key) ?? { name, kind, outcome, group, count: 0, ms: 0, buckets: [...limits, 0].map(() => 0) }
+    const last = attempts.get(key) ?? {
+      name,
+      kind,
+      outcome,
+      group,
+      count: 0,
+      ms: 0,
+      buckets: [...limits, 0].map(() => 0),
+    }
     const slot = limits.findIndex((limit) => ms <= limit)
-    const buckets = last.buckets.map((count, at) => (at === (slot === -1 ? limits.length : slot) ? count + 1 : count))
+    const buckets = last.buckets.map((count, at) =>
+      at === (slot === -1 ? limits.length : slot) ? count + 1 : count,
+    )
     attempts.set(key, { ...last, count: last.count + 1, ms: last.ms + ms, buckets })
     if (kind !== "outside" || could || repeat) return
     for (const [field, value] of Object.entries(logged)) {

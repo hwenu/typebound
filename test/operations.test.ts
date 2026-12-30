@@ -38,10 +38,26 @@ test("a no from something it sets off stops all of it, and says where it came fr
 test("the errors nobody has to declare", async () => {
   const w = world()
   const { run } = await busy(w)
-  assert.deepEqual(refusal(await w.pi.run.submit("nope", { files: ["a"] })), { tag: "NotFound", thing: "run", id: "nope" })
-  assert.deepEqual(refusal(await w.bo.run.approve(run)), { tag: "WrongState", state: "working", allows: ["submit", "pause", "giveUp", "stop"] })
-  assert.deepEqual(refusal(await w.live.ask({ name: "run.approve", actor: people.pi, id: run })), { tag: "NotAllowed", needs: ["reviewer"] })
-  const bad = await w.live.ask({ name: "run.submit", actor: people.pi, id: run, input: { files: "a.ts", state: "approved" } })
+  assert.deepEqual(refusal(await w.pi.run.submit("nope", { files: ["a"] })), {
+    tag: "NotFound",
+    thing: "run",
+    id: "nope",
+  })
+  assert.deepEqual(refusal(await w.bo.run.approve(run)), {
+    tag: "WrongState",
+    state: "working",
+    allows: ["submit", "pause", "giveUp", "stop"],
+  })
+  assert.deepEqual(refusal(await w.live.ask({ name: "run.approve", actor: people.pi, id: run })), {
+    tag: "NotAllowed",
+    needs: ["reviewer"],
+  })
+  const bad = await w.live.ask({
+    name: "run.submit",
+    actor: people.pi,
+    id: run,
+    input: { files: "a.ts", state: "approved" },
+  })
   assert.deepEqual(refusal(bad), {
     tag: "BadInput",
     problems: [
@@ -56,7 +72,11 @@ test("the errors nobody has to declare", async () => {
 test("somebody else's run looks exactly like one that doesn't exist", async () => {
   const w = world()
   const { run } = await busy(w)
-  assert.deepEqual(refusal(await w.mo.run.submit(run, { files: ["a"] })), { tag: "NotFound", thing: "run", id: run })
+  assert.deepEqual(refusal(await w.mo.run.submit(run, { files: ["a"] })), {
+    tag: "NotFound",
+    thing: "run",
+    id: run,
+  })
   assert.equal(w.signals.events.at(-1)?.because, "not theirs")
 })
 
@@ -77,7 +97,12 @@ test("a company never sees another one's things", async () => {
   assert.equal(good(await acme.task.show(id)).title, "Secret")
   assert.deepEqual(refusal(await rival.task.show(id)), { tag: "NotFound", thing: "task", id })
   assert.deepEqual(refusal(await rival.task.cancel(id)), { tag: "NotFound", thing: "task", id })
-  assert.deepEqual(refusal(await rival.run.open({ task: id, worker: "pi", cost: 1 })), { tag: "NotFound", thing: "task", id, in: "task.spend" })
+  assert.deepEqual(refusal(await rival.run.open({ task: id, worker: "pi", cost: 1 })), {
+    tag: "NotFound",
+    thing: "task",
+    id,
+    in: "task.spend",
+  })
   assert.deepEqual(good(await rival.run.cost({ task: id })), { ok: true, cents: 0, tries: 0 })
 })
 
@@ -88,10 +113,15 @@ test("the same request twice happens once and gets the first answer", async () =
   good(await w.bo.run.reject(run))
   assert.deepEqual(await w.pi.run.submit(run, { files: ["a"] }, { request: "r1" }), first)
   assert.equal(good(await w.pi.run.mine()).found[0]?.state, "working")
-  assert.deepEqual(refusal(await w.pi.run.submit(run, { files: ["b"] }, { request: "r1" })), { tag: "RequestReused" })
+  assert.deepEqual(refusal(await w.pi.run.submit(run, { files: ["b"] }, { request: "r1" })), {
+    tag: "RequestReused",
+  })
   const both = await Promise.all([1, 2].map(() => w.pi.run.submit(run, { files: ["c"] }, { request: "r2" })))
   assert.deepEqual(both[0], both[1])
-  assert.equal((await w.live.history({ thing: "run", id: run })).filter((one) => one.operation === "run.submit").length, 2)
+  assert.equal(
+    (await w.live.history({ thing: "run", id: run })).filter((one) => one.operation === "run.submit").length,
+    2,
+  )
 })
 
 test("two people at once: one wins and the other is told why", async () => {
@@ -99,7 +129,10 @@ test("two people at once: one wins and the other is told why", async () => {
   const { run } = await busy(w)
   good(await w.pi.run.submit(run, { files: ["a"] }))
   const answers = await Promise.all([w.bo.run.approve(run), w.bo.run.reject(run)])
-  assert.deepEqual(answers.map(({ ok }) => ok), [true, false])
+  assert.deepEqual(
+    answers.map(({ ok }) => ok),
+    [true, false],
+  )
 })
 
 test("could asks the same question without doing it", async () => {
@@ -124,7 +157,12 @@ test("cancelling a task stops every run that can still stop", async () => {
 test("a question pauses the run, and only its own worker can ask", async () => {
   const w = world()
   const { run } = await busy(w)
-  assert.deepEqual(refusal(await w.mo.question.ask({ run, asks: "Me?" })), { tag: "NotFound", thing: "run", id: run, in: "run.pause" })
+  assert.deepEqual(refusal(await w.mo.question.ask({ run, asks: "Me?" })), {
+    tag: "NotFound",
+    thing: "run",
+    id: run,
+    in: "run.pause",
+  })
   assert.equal(w.db.rows("question").length, 0)
   const question = good(await w.pi.question.ask({ run, asks: "Which index?" })).id
   assert.equal(good(await w.pi.run.mine()).found[0]?.state, "waiting")

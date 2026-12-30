@@ -93,7 +93,9 @@ export function start(app: App, config: Loose): object {
 
   async function history({ thing, id, scope = "" }: { thing: string; id: string; scope?: string }) {
     const match = { thing, subject: id, scope }
-    const rows = await store.transaction((tx) => tx.find(historyTable, { match, order: ["version", "oldest"], limit: 10_000 }))
+    const rows = await store.transaction((tx) =>
+      tx.find(historyTable, { match, order: ["version", "oldest"], limit: 10_000 }),
+    )
     return rows.map(entry)
   }
 

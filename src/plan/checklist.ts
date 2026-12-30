@@ -29,20 +29,40 @@ function operationCases({ steps, timeouts }: Layout): Case[] {
     }))
     // Running out of time has a case of its own.
     const deadlines = timeouts.filter((timeout) => timeout.step === step).length
-    const set = causes.length > deadlines ? [{ name: `${name} is set off`, seen: (event: WideEvent) => event.then.includes(name) }] : []
+    const set =
+      causes.length > deadlines
+        ? [{ name: `${name} is set off`, seen: (event: WideEvent) => event.then.includes(name) }]
+        : []
     if (!asked) return [...set, ...declared]
-    const mine = (outcome: string, more: (event: WideEvent) => boolean = () => true) => (event: WideEvent) =>
-      event.kind === "operation" && event.name === name && event.in === null && event.outcome === outcome && more(event)
-    const works = [...arrows.keys()].map((from): Case => ({ name: `${name} works from ${from}`, seen: mine("done", (event) => event.from === from && !event.repeat) }))
+    const mine =
+      (outcome: string, more: (event: WideEvent) => boolean = () => true) =>
+      (event: WideEvent) =>
+        event.kind === "operation" &&
+        event.name === name &&
+        event.in === null &&
+        event.outcome === outcome &&
+        more(event)
+    const works = [...arrows.keys()].map((from): Case => ({
+      name: `${name} works from ${from}`,
+      seen: mine("done", (event) => event.from === from && !event.repeat),
+    }))
     const cases: Case[] = [
       ...works,
       ...declared,
       { name: `${name} refuses somebody who isn't allowed`, seen: mine("NotAllowed") },
-      { name: `${name} happens once when the same request is sent twice`, seen: mine("done", (event) => event.repeat) },
+      {
+        name: `${name} happens once when the same request is sent twice`,
+        seen: mine("done", (event) => event.repeat),
+      },
     ]
     if (!operation.creates) cases.push({ name: `${name} refuses in the wrong state`, seen: mine("WrongState") })
-    if (Object.keys(operation.input).length) cases.push({ name: `${name} refuses bad input`, seen: mine("BadInput") })
-    if (operation.who.some((role) => role.field)) cases.push({ name: `${name} refuses somebody else's`, seen: mine("NotFound", (event) => event.because === "not theirs") })
+    if (Object.keys(operation.input).length)
+      cases.push({ name: `${name} refuses bad input`, seen: mine("BadInput") })
+    if (operation.who.some((role) => role.field))
+      cases.push({
+        name: `${name} refuses somebody else's`,
+        seen: mine("NotFound", (event) => event.because === "not theirs"),
+      })
     return [...cases, ...set]
   })
 }
@@ -50,7 +70,10 @@ function operationCases({ steps, timeouts }: Layout): Case[] {
 function readCases({ reads }: Layout): Case[] {
   return [...reads.keys()].flatMap((name) => [
     { name: `${name} answers`, seen: (event) => event.name === name && event.outcome === "done" },
-    { name: `${name} refuses somebody who isn't allowed`, seen: (event) => event.name === name && event.outcome === "NotAllowed" },
+    {
+      name: `${name} refuses somebody who isn't allowed`,
+      seen: (event) => event.name === name && event.outcome === "NotAllowed",
+    },
   ])
 }
 
@@ -66,6 +89,7 @@ function callCases({ calls }: Layout): Case[] {
 function deadlineCases({ timeouts }: Layout): Case[] {
   return timeouts.map(({ thing, state, step }) => ({
     name: `${thing} runs out of time in ${state}`,
-    seen: (event) => event.kind === "deadline" && event.name === step.name && event.from === state && event.outcome === "done",
+    seen: (event) =>
+      event.kind === "deadline" && event.name === step.name && event.from === state && event.outcome === "done",
   }))
 }

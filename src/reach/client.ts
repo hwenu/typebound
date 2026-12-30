@@ -21,12 +21,20 @@ const pauses = [200, 1_000]
 
 /** Ask over the network. Tries again with the same request id, so a retry never does something twice. */
 export function remote({ url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings): Remote {
-  async function attempt({ name, id = null, input = {}, could = false }: Sent, request: string): Promise<Answer | null> {
-    const token = typeof key === "function" ? await key() : key
+  async function attempt(
+    { name, id = null, input = {}, could = false }: Sent,
+    request: string,
+  ): Promise<Answer | null> {
     try {
+      const token = typeof key === "function" ? await key() : key
       const response = await send(`${url.replace(/\/$/, "")}/${name.replace(".", "/")}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": request, ...(token && { authorization: `Bearer ${token}` }), ...headers },
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": request,
+          ...(token && { authorization: `Bearer ${token}` }),
+          ...headers,
+        },
         body: JSON.stringify({ id, input, could }),
         signal: AbortSignal.timeout(within),
       })
@@ -62,19 +70,30 @@ export function connect<A>(settings: Settings | Remote): Client<A, NotSignedIn |
 export function connect(settings: Settings | Remote): object {
   const ask = typeof settings === "function" ? settings : remote(settings)
   const things = (could: boolean): object =>
-    named((thing) => (could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true)))
+    named((thing) =>
+      could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true),
+    )
   return things(false)
 }
 
 /** An object that makes up its parts as they are asked for. */
 function named(make: (name: string) => unknown): object {
-  return new Proxy({}, { get: (_, name) => (typeof name === "string" && name !== "then" ? make(name) : undefined) })
+  return new Proxy(
+    {},
+    { get: (_, name) => (typeof name === "string" && name !== "then" ? make(name) : undefined) },
+  )
 }
 
 function call(ask: Remote, name: string, could: boolean) {
   return (...given: unknown[]) => {
     const [id, input, options] = typeof given[0] === "string" ? given : [null, ...given]
     const request: unknown = Reflect.get(Object(options), "request")
-    return ask({ name, id: typeof id === "string" ? id : null, input: input ?? {}, could, request: typeof request === "string" ? request : null })
+    return ask({
+      name,
+      id: typeof id === "string" ? id : null,
+      input: input ?? {},
+      could,
+      request: typeof request === "string" ? request : null,
+    })
   }
 }

@@ -70,7 +70,9 @@ export function spanId(): string {
 }
 
 function hex(bytes: number) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+  return [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
 }
 
 export function traceparent(trace: string, span: string): string {

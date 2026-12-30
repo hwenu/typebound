@@ -47,18 +47,12 @@ type Reachable<Op, W, Depth extends number> = [Depth] extends [never]
 type SetOff<Op, W> = Reachable<Next<TermsOf<Op>["event"], W>, W, 6>
 
 type OwnErrors<Op> = Op extends { readonly creates: infer New }
-  ?
-      | Declared<TermsOf<Op>["errors"]>
-      | (New extends true ? never : NotFound | WrongState)
-      | (TermsOf<Op>["sets"] & Marked<FieldsOf<TermsOf<Op>["record"]>, "unique"> extends never ? never : Taken)
+  ? | Declared<TermsOf<Op>["errors"]>
+    | (New extends true ? never : NotFound | WrongState)
+    | (TermsOf<Op>["sets"] & Marked<FieldsOf<TermsOf<Op>["record"]>, "unique"> extends never ? never : Taken)
   : never
 type OperationErrors<Op, W> =
-  | OwnErrors<Op>
-  | OwnErrors<SetOff<Op, W>>
-  | NotAllowed
-  | RequestReused
-  | Broken
-  | MayBeBad<TermsOf<Op>["input"]>
+  OwnErrors<Op> | OwnErrors<SetOff<Op, W>> | NotAllowed | RequestReused | Broken | MayBeBad<TermsOf<Op>["input"]>
 
 type Shown<R, P extends string> = Flat<Pick<RowOf<R>, ("id" | "state" | P) & keyof RowOf<R>>>
 type OperationCall<Op, W, Extra extends Tagged> =
@@ -81,7 +75,9 @@ type ReadCall<O, Extra extends Tagged> =
       : How extends "many"
         ? (
             ...given: Takes<I, never>
-          ) => Promise<Answer<{ readonly found: readonly Shown<R, P>[] }, NotAllowed | Broken | MayBeBad<I> | Extra>>
+          ) => Promise<
+            Answer<{ readonly found: readonly Shown<R, P>[] }, NotAllowed | Broken | MayBeBad<I> | Extra>
+          >
         : (...given: Takes<I, never>) => Promise<Answer<Values<G>, NotAllowed | Broken | MayBeBad<I> | Extra>>
     : never
 
@@ -116,8 +112,10 @@ export function callsFor({ things }: Layout, send: Send): object {
     const named: Named = {}
     for (const [thing, { operations, reads }] of things) {
       const parts: Named[string] = {}
-      for (const [move, { creates }] of Object.entries(operations)) parts[move] = call(`${thing}.${move}`, creates, could)
-      for (const [key, { answer }] of Object.entries(reads)) parts[key] = call(`${thing}.${key}`, answer !== "one", could)
+      for (const [move, { creates }] of Object.entries(operations))
+        parts[move] = call(`${thing}.${move}`, creates, could)
+      for (const [key, { answer }] of Object.entries(reads))
+        parts[key] = call(`${thing}.${key}`, answer !== "one", could)
       named[thing] = parts
     }
     return named

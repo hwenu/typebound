@@ -28,9 +28,9 @@ type Payload<R, C extends string> =
 type FieldsOf<R> = R extends RecordOf<string, infer F> ? F : never
 type NameOf<R> = R extends RecordOf<infer N> ? N : never
 
-type InputFrom<Op, R, C extends string> = [
-  Exclude<Required<TermsOf<Op>["input"]>, keyof Payload<R, C>>,
-] extends [never]
+type InputFrom<Op, R, C extends string> = [Exclude<Required<TermsOf<Op>["input"]>, keyof Payload<R, C>>] extends [
+  never,
+]
   ? Pick<Payload<R, C>, keyof Payload<R, C> & keyof TermsOf<Op>["input"]> extends Partial<
       InputOf<TermsOf<Op>["input"]>
     >

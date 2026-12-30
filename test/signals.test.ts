@@ -17,7 +17,8 @@ async function day(w: World) {
   return run
 }
 
-const check = (w: World, signals: Pick<World["signals"], "events" | "spans"> = w.signals) => audit({ live: w.live, signals, metrics: w.numbers })
+const check = (w: World, signals: Pick<World["signals"], "events" | "spans"> = w.signals) =>
+  audit({ live: w.live, signals, metrics: w.numbers })
 
 test("the audit finds nothing wrong with a normal day", async () => {
   const w = world()
@@ -38,21 +39,31 @@ test("the audit notices a wide event sent twice", async () => {
   const w = world()
   await day(w)
   const events = [...w.signals.events, ...w.signals.events.slice(-1)]
-  assert.ok((await check(w, { ...w.signals, events })).includes("run.approve was attempted 1 times but has 2 wide events."))
+  assert.ok(
+    (await check(w, { ...w.signals, events })).includes(
+      "run.approve was attempted 1 times but has 2 wide events.",
+    ),
+  )
 })
 
 test("the audit notices a span with the wrong parent", async () => {
   const w = world()
   await day(w)
-  const spans = w.signals.spans.map((span) => (span.name === "task.finish" ? { ...span, parent: "0000000000000001" } : span))
+  const spans = w.signals.spans.map((span) =>
+    span.name === "task.finish" ? { ...span, parent: "0000000000000001" } : span,
+  )
   assert.deepEqual(await check(w, { ...w.signals, spans }), ["The span task.finish has lost its parent."])
 })
 
 test("the audit notices a refusal marked as an error", async () => {
   const w = world()
   await day(w)
-  const spans = w.signals.spans.map((span) => (span.outcome === "NoFiles" ? { ...span, status: "error" as const } : span))
-  assert.deepEqual(await check(w, { ...w.signals, spans }), ["The span run.submit is error, but it ended as NoFiles."])
+  const spans = w.signals.spans.map((span) =>
+    span.outcome === "NoFiles" ? { ...span, status: "error" as const } : span,
+  )
+  assert.deepEqual(await check(w, { ...w.signals, spans }), [
+    "The span run.submit is error, but it ended as NoFiles.",
+  ])
 })
 
 test("the audit notices something saved twice", async () => {
@@ -61,7 +72,9 @@ test("the audit notices something saved twice", async () => {
   const [row] = w.db.rows("typeboundHistory").filter((one) => one["operation"] === "run.approve")
   assert.ok(row)
   await w.db.transaction((tx) => tx.put("typeboundHistory", { ...row, id: "again" }))
-  assert.deepEqual(await check(w), [`run.approve in trace ${row["trace"]} was saved 2 times, but the signals say 1.`])
+  assert.deepEqual(await check(w), [
+    `run.approve in trace ${row["trace"]} was saved 2 times, but the signals say 1.`,
+  ])
 })
 
 test("the audit notices metrics that missed something", async () => {
@@ -78,7 +91,12 @@ test("private fields never reach a signal, and logged ones do", async () => {
   const run = good(await w.ada.run.open({ task, worker: "pi", cost: 200 })).id
   await w.live.tick()
   await w.pi.run.submit(run, { files: [secret] })
-  await w.live.ask({ name: "run.submit", actor: { id: "pi", roles: ["worker"] }, id: run, input: { files: secret } })
+  await w.live.ask({
+    name: "run.submit",
+    actor: { id: "pi", roles: ["worker"] },
+    id: run,
+    input: { files: secret },
+  })
   assert.equal(JSON.stringify([w.signals, w.numbers.read()]).includes(secret), false)
   assert.deepEqual(w.signals.events[0]?.logged, { budget: 500, spent: 0 })
 })
@@ -87,12 +105,29 @@ test("a sink that breaks never stops the work", async () => {
   const w = world()
   const broken: string[] = []
   const bad: Sink[] = [
-    { event: () => { throw new Error("full") } },
-    { event: async () => { throw new Error("offline") } },
-    { span: () => { throw new Error("full") } },
+    {
+      event: () => {
+        throw new Error("full")
+      },
+    },
+    {
+      event: async () => {
+        throw new Error("offline")
+      },
+    },
+    {
+      span: () => {
+        throw new Error("full")
+      },
+    },
   ]
   const { app, engine } = w.live
-  const live = start(app, { store: w.db, work: engine.work as never, telemetry: bad, onBroken: (_, about) => broken.push(about) })
+  const live = start(app, {
+    store: w.db,
+    work: engine.work as never,
+    telemetry: bad,
+    onBroken: (_, about) => broken.push(about),
+  })
   assert.equal((await live.as({ id: "ada", roles: ["manager"] }).task.plan({ title: "x", budget: 1 })).ok, true)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual([...new Set(broken)], ["telemetry"])
@@ -103,10 +138,22 @@ test("metrics add up attempts and logged numbers, with only names from the plan 
   await day(w)
   await w.live.ask({ name: "made-up-by-a-stranger", actor: { id: "eve", roles: [] } })
   const { attempts } = w.numbers.read()
-  const submits = attempts.filter(({ name }) => name === "run.submit").map(({ outcome, group, count }) => [outcome, group, count])
-  assert.deepEqual(submits, [["NoFiles", "business", 1], ["done", "done", 2]])
-  assert.equal(attempts.some(({ name }) => name.includes("stranger")), false)
-  for (const { count, buckets } of attempts) assert.equal(buckets.reduce((sum, one) => sum + one, 0), count)
+  const submits = attempts
+    .filter(({ name }) => name === "run.submit")
+    .map(({ outcome, group, count }) => [outcome, group, count])
+  assert.deepEqual(submits, [
+    ["NoFiles", "business", 1],
+    ["done", "done", 2],
+  ])
+  assert.equal(
+    attempts.some(({ name }) => name.includes("stranger")),
+    false,
+  )
+  for (const { count, buckets } of attempts)
+    assert.equal(
+      buckets.reduce((sum, one) => sum + one, 0),
+      count,
+    )
 })
 
 test("lines prints one searchable line per attempt", async () => {
@@ -153,7 +200,12 @@ test("everything reaches an OpenTelemetry collector, linked together", async () 
 
 test("a collector that is down loses signals, not work, and says so", async () => {
   const lost: unknown[] = []
-  const sender = otlp({ url: "http://localhost:1", service: "factory", every: 1, onLost: (error) => lost.push(error) })
+  const sender = otlp({
+    url: "http://localhost:1",
+    service: "factory",
+    every: 1,
+    onLost: (error) => lost.push(error),
+  })
   const w = world()
   await day(w)
   for (const event of w.signals.events) sender.event(event)

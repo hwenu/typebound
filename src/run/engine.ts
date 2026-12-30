@@ -19,9 +19,13 @@ export type Engine = {
   readonly attempts: Map<string, number>
 }
 
-type About = Pick<WideEvent, "kind" | "name" | "thing" | "id" | "request" | "could" | "tries"> & { readonly actor: Actor }
+type About = Pick<WideEvent, "kind" | "name" | "thing" | "id" | "request" | "could" | "tries"> & {
+  readonly actor: Actor
+}
 export type Result = Pick<WideEvent, "outcome"> &
-  Partial<Pick<WideEvent, "id" | "from" | "to" | "because" | "in" | "event" | "then" | "repeat" | "logged" | "group">>
+  Partial<
+    Pick<WideEvent, "id" | "from" | "to" | "because" | "in" | "event" | "then" | "repeat" | "logged" | "group">
+  >
 
 const nothing = { from: null, to: null, because: null, in: null, event: null, then: [], repeat: false, logged: {} }
 
@@ -42,28 +46,38 @@ export async function observed<T>(
   let result: Result
   try {
     const kind = about.kind === "outside" ? "client" : "server"
-    ;({ value, result } = await steps.time(about.name, kind, from.parent, (span) => work(steps, span), (done) => done.result.outcome))
+    ;({ value, result } = await steps.time(
+      about.name,
+      kind,
+      from.parent,
+      (span) => work(steps, span),
+      (done) => done.result.outcome,
+    ))
   } catch (error) {
     engine.onBroken(error, about.name)
     value = broken(error)
     result = { outcome: "Broken" }
   }
   const root = steps.spans.at(-1)
-  emit(engine, {
-    ...nothing,
-    ...known,
-    at,
-    ms: root?.ms ?? 0,
-    app: engine.plan.app.name,
-    who: actor.id,
-    roles: actor.roles,
-    scope: actor.scope ?? null,
-    group: result.outcome === "done" ? "done" : groupOf(result.outcome),
-    ...result,
-    trace: from.trace,
-    span: root?.span ?? "",
-    parent: from.parent,
-  }, steps)
+  emit(
+    engine,
+    {
+      ...nothing,
+      ...known,
+      at,
+      ms: root?.ms ?? 0,
+      app: engine.plan.app.name,
+      who: actor.id,
+      roles: actor.roles,
+      scope: actor.scope ?? null,
+      group: result.outcome === "done" ? "done" : groupOf(result.outcome),
+      ...result,
+      trace: from.trace,
+      span: root?.span ?? "",
+      parent: from.parent,
+    },
+    steps,
+  )
   return value
 }
 

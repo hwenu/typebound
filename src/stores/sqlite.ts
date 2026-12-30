@@ -5,23 +5,57 @@ import { layout } from "../plan/layout.js"
 import { historyTable, laterTable, type Row, type Search, type Store, type Transaction } from "./store.js"
 
 type Column = "text" | "integer" | "real" | "boolean" | "json"
-type Table = { readonly name: string; readonly columns: Readonly<Record<string, Column>>; readonly indexes: readonly (readonly string[])[] }
+type Table = {
+  readonly name: string
+  readonly columns: Readonly<Record<string, Column>>
+  readonly indexes: readonly (readonly string[])[]
+}
 export type Sqlite = Store & { readonly database: DatabaseSync; readonly close: () => void }
 
-const own = { id: "text", scope: "text", state: "text", version: "integer", visit: "integer", since: "integer" } as const
+const own = {
+  id: "text",
+  scope: "text",
+  state: "text",
+  version: "integer",
+  visit: "integer",
+  since: "integer",
+} as const
 const history: Table = {
   name: historyTable,
   columns: {
-    id: "text", scope: "text", at: "integer", by: "text", operation: "text", thing: "text", subject: "text", from: "text", to: "text",
-    event: "text", because: "text", changed: "json", version: "integer", trace: "text", request: "text", terms: "text",
+    id: "text",
+    scope: "text",
+    at: "integer",
+    by: "text",
+    operation: "text",
+    thing: "text",
+    subject: "text",
+    from: "text",
+    to: "text",
+    event: "text",
+    because: "text",
+    changed: "json",
+    version: "integer",
+    trace: "text",
+    request: "text",
+    terms: "text",
   },
   indexes: [["request"], ["thing", "subject"]],
 }
 const later: Table = {
   name: laterTable,
   columns: {
-    id: "text", scope: "text", at: "integer", kind: "text", name: "text", thing: "text", subject: "text", visit: "integer",
-    tries: "integer", trace: "text", parent: "text",
+    id: "text",
+    scope: "text",
+    at: "integer",
+    kind: "text",
+    name: "text",
+    thing: "text",
+    subject: "text",
+    visit: "integer",
+    tries: "integer",
+    trace: "text",
+    parent: "text",
   },
   indexes: [["at"]],
 }
@@ -30,7 +64,11 @@ const later: Table = {
 export function sqlite(app: App, path: string): Sqlite {
   const database = new DatabaseSync(path)
   database.exec("pragma journal_mode = wal; pragma busy_timeout = 5000;")
-  const things = [...layout(app).things].map(([name, { record, states }]) => ({ table: tableFor(name, record.fields), record, states }))
+  const things = [...layout(app).things].map(([name, { record, states }]) => ({
+    table: tableFor(name, record.fields),
+    record,
+    states,
+  }))
   const tables = new Map([history, later, ...things.map(({ table }) => table)].map((table) => [table.name, table]))
   for (const table of tables.values()) prepare(database, table)
   for (const { table, record, states } of things) checkOldRows(database, table, record.fields, Object.keys(states))
@@ -61,7 +99,9 @@ export function sqlite(app: App, path: string): Sqlite {
 
 function tableFor(name: string, fields: { readonly [name: string]: Field }): Table {
   const kept = Object.entries(fields)
-  const looked = kept.filter(([, field]) => ["id", "person"].includes(field.kind) || field.unique).map(([field]) => ["scope", field])
+  const looked = kept
+    .filter(([, field]) => ["id", "person"].includes(field.kind) || field.unique)
+    .map(([field]) => ["scope", field])
   return {
     name,
     columns: { ...own, ...Object.fromEntries(kept.map(([field, about]) => [field, columnFor(about)])) },
@@ -77,22 +117,41 @@ function columnFor({ kind }: Field): Column {
 }
 
 function prepare(database: DatabaseSync, { name, columns, indexes }: Table) {
-  const typed = (column: string) => `${quoted(column)} ${sqlType(columns[column])}${column === "id" ? " primary key" : ""}`
-  database.exec(`create table if not exists ${quoted(name)} (${Object.keys(columns).map(typed).join(", ")}) strict`)
-  const there = new Set(database.prepare(`select name from pragma_table_info(?)`).all(name).map((row) => row["name"]))
-  for (const column of Object.keys(columns)) if (!there.has(column)) database.exec(`alter table ${quoted(name)} add column ${typed(column)}`)
+  const typed = (column: string) =>
+    `${quoted(column)} ${sqlType(columns[column])}${column === "id" ? " primary key" : ""}`
+  database.exec(
+    `create table if not exists ${quoted(name)} (${Object.keys(columns).map(typed).join(", ")}) strict`,
+  )
+  const there = new Set(
+    database
+      .prepare(`select name from pragma_table_info(?)`)
+      .all(name)
+      .map((row) => row["name"]),
+  )
+  for (const column of Object.keys(columns))
+    if (!there.has(column)) database.exec(`alter table ${quoted(name)} add column ${typed(column)}`)
   for (const index of indexes)
-    database.exec(`create index if not exists ${quoted([name, ...index].join("_"))} on ${quoted(name)} (${index.map(quoted).join(", ")})`)
+    database.exec(
+      `create index if not exists ${quoted([name, ...index].join("_"))} on ${quoted(name)} (${index.map(quoted).join(", ")})`,
+    )
 }
 
 /** A plan can change after rows were saved. Say so at the start, not when somebody trips over one. */
-function checkOldRows(database: DatabaseSync, { name }: Table, fields: { readonly [name: string]: Field }, states: readonly string[]) {
+function checkOldRows(
+  database: DatabaseSync,
+  { name }: Table,
+  fields: { readonly [name: string]: Field },
+  states: readonly string[],
+) {
   const wrong: string[] = []
   for (const row of database.prepare(`select state, count(*) as many from ${quoted(name)} group by state`).all())
-    if (!states.includes(String(row["state"]))) wrong.push(`${row["many"]} saved as ${row["state"]}, which isn't a state any more`)
+    if (!states.includes(String(row["state"])))
+      wrong.push(`${row["many"]} saved as ${row["state"]}, which isn't a state any more`)
   for (const [field, { optional }] of Object.entries(fields)) {
     if (optional) continue
-    const row = database.prepare(`select count(*) as many from ${quoted(name)} where ${quoted(field)} is null`).get()
+    const row = database
+      .prepare(`select count(*) as many from ${quoted(name)} where ${quoted(field)} is null`)
+      .get()
     if (row?.["many"]) wrong.push(`${row["many"]} saved without ${field}, which can't be empty`)
   }
   if (wrong.length) throw new OldRows(name, wrong)
@@ -128,7 +187,10 @@ function transactionOn(database: DatabaseSync, tables: ReadonlyMap<string, Table
     const way = direction === "oldest" ? "asc" : "desc"
     const where = tests.length ? ` where ${tests.join(" and ")}` : ""
     const sql = `select * from ${quoted(name)}${where} order by ${quoted(sort)} ${way}, id ${way} limit ?`
-    return database.prepare(sql).all(...values, limit).map((row) => fromSql(table, row))
+    return database
+      .prepare(sql)
+      .all(...values, limit)
+      .map((row) => fromSql(table, row))
   }
 
   return {

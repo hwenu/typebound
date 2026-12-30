@@ -3,7 +3,24 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
-import { app, boolean, create, event, group, integer, list, machine, number, optional, record, role, start, text, thing, unique } from "typebound"
+import {
+  app,
+  boolean,
+  create,
+  event,
+  group,
+  integer,
+  list,
+  machine,
+  number,
+  optional,
+  record,
+  role,
+  start,
+  text,
+  thing,
+  unique,
+} from "typebound"
 import { memory } from "typebound/memory"
 import { sqlite } from "typebound/sqlite"
 import { factory } from "../examples/factory/factory.ts"
@@ -28,12 +45,33 @@ const join_ = create(Member, {
   does: "Join.",
   who: anyone,
   input: { email, ...others },
-  sets: { email: "input", age: "input", admin: "input", tags: "input", home: "input", nick: "input", visits: "input" },
+  sets: {
+    email: "input",
+    age: "input",
+    admin: "input",
+    tags: "input",
+    home: "input",
+    nick: "input",
+    visits: "input",
+  },
   shows: ["email", "age", "admin", "tags", "home", "nick", "visits"],
   emits: Joined,
 })
-const club = app({ name: "club", things: { member: thing(Member, { states: machine({ new: { join: "in" }, in: {} }), operations: { join: join_ } }) } })
-const sam = { email: "sam@x", age: 1.5, admin: true, tags: ["a", "b"], home: { city: "Leeds" }, nick: null, visits: 3 }
+const club = app({
+  name: "club",
+  things: {
+    member: thing(Member, { states: machine({ new: { join: "in" }, in: {} }), operations: { join: join_ } }),
+  },
+})
+const sam = {
+  email: "sam@x",
+  age: 1.5,
+  admin: true,
+  tags: ["a", "b"],
+  home: { city: "Leeds" },
+  nick: null,
+  visits: 3,
+}
 
 const stores = { memory: () => memory(), sqlite: () => sqlite(club, ":memory:") }
 for (const [name, open] of Object.entries(stores)) {
@@ -73,7 +111,9 @@ test("the whole factory runs on SQLite, and is still there after a restart", asy
   first.close()
 
   const again = world({ store: sqlite(factory, path) })
-  assert.deepEqual(good(await again.bo.run.queue()).found, [{ id: run, state: "checking", task, worker: "pi", files: ["a.ts", "b.ts"] }])
+  assert.deepEqual(good(await again.bo.run.queue()).found, [
+    { id: run, state: "checking", task, worker: "pi", files: ["a.ts", "b.ts"] },
+  ])
   good(await again.bo.run.approve(run))
   assert.equal(good(await again.ada.task.show(task)).state, "done")
   assert.equal((await again.live.history({ thing: "run", id: run })).length, 4)
@@ -86,18 +126,28 @@ test("two processes on one SQLite file can't both win", async () => {
   const { run } = await busy(one)
   good(await one.pi.run.submit(run, { files: ["a"] }))
   const answers = [await one.bo.run.approve(run), await two.bo.run.reject(run)]
-  assert.deepEqual(answers.map(({ ok }) => ok), [true, false])
+  assert.deepEqual(
+    answers.map(({ ok }) => ok),
+    [true, false],
+  )
 })
 
 test("SQLite adds a new field to an old file, and refuses to start on rows the plan no longer allows", () => {
   const path = join(folder, "old.db")
-  const planned = (fields: object, states: object) => ({ name: "club", when: [], undecided: [], things: { member: { about: { ...club.things.member.about, record: { name: "member", fields }, states } } } }) as never
+  const planned = (fields: object, states: object) =>
+    ({
+      name: "club",
+      when: [],
+      undecided: [],
+      things: { member: { about: { ...club.things.member.about, record: { name: "member", fields }, states } } },
+    }) as never
   const old = sqlite(planned({ email: text }, { new: {}, in: {} }), path)
   old.database.exec(`insert into member (id, scope, state, email) values ('1', '', 'in', 'a@x')`)
   old.close()
   sqlite(planned({ email: text, nick: optional(text) }, { new: {}, in: {} }), path).close()
   assert.throws(() => sqlite(planned({ email: text, age: integer }, { new: {}, joined: {} }), path), {
     name: "OldRows",
-    message: "The saved member rows don't fit the plan: 1 saved as in, which isn't a state any more; 1 saved without age, which can't be empty.",
+    message:
+      "The saved member rows don't fit the plan: 1 saved as in, which isn't a state any more; 1 saved without age, which can't be empty.",
   })
 })

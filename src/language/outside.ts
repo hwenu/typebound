@@ -21,9 +21,14 @@ export type Outside<T extends OutsideTerms = OutsideTerms> = {
 }
 export type OutsideTermsOf<O> = O extends { readonly "~"?: infer T extends OutsideTerms } ? T : never
 
-type Takes<Op, Given> = Given extends InputOf<TermsOf<Op>["input"]> ? unknown : { "needs input this call can't give": never }
+type Takes<Op, Given> =
+  Given extends InputOf<TermsOf<Op>["input"]> ? unknown : { "needs input this call can't give": never }
 type Lands<N extends string, Given, Op> = Op & AnyOf<N> & Takes<Op, Given>
-type AnyOf<N extends string> = { readonly type: "operation"; readonly record: RecordOf<N>; readonly creates: false }
+type AnyOf<N extends string> = {
+  readonly type: "operation"
+  readonly record: RecordOf<N>
+  readonly creates: false
+}
 
 /**
  * Work beyond the database: a sandbox, a model, a bank. It starts after an event and

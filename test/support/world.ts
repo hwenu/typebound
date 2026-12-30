@@ -45,7 +45,9 @@ export function sandboxes() {
 }
 
 /** The whole factory, running on a pretend database with a clock you can move. */
-export function world(options: { store?: Store; launch?: Work["run"]["launch"]; spend?: Work["task"]["spend"] } = {}) {
+export function world(
+  options: { store?: Store; launch?: Work["run"]["launch"]; spend?: Work["task"]["spend"] } = {},
+) {
   const boxes = sandboxes()
   const time = { now: Date.UTC(2027, 0, 4, 9) }
   const signals = collect()

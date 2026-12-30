@@ -131,14 +131,38 @@ export async function finish(engine: Engine, job: Job, made: Made): Promise<void
   if (!call) return
   if (made.bug !== undefined) engine.onBroken(made.bug, job.name)
   const actor: Actor = { id: "system", roles: [], scope: job.scope }
-  const about = { kind: "outside", name: job.name, thing: call.thing, id: job.sends.id, request: job.id, could: false, tries: job.tries, actor } as const
-  await observed(engine, about, { trace: job.trace, parent: job.parent }, (trail, span) => land(engine, call, job, made, actor, trail, span), () => undefined)
+  const about = {
+    kind: "outside",
+    name: job.name,
+    thing: call.thing,
+    id: job.sends.id,
+    request: job.id,
+    could: false,
+    tries: job.tries,
+    actor,
+  } as const
+  await observed(
+    engine,
+    about,
+    { trace: job.trace, parent: job.parent },
+    (trail, span) => land(engine, call, job, made, actor, trail, span),
+    () => undefined,
+  )
 }
 
-async function land(engine: Engine, call: Call, job: Job, { ending }: Made, actor: Actor, trail: Trail, span: string) {
+async function land(
+  engine: Engine,
+  call: Call,
+  job: Job,
+  { ending }: Made,
+  actor: Actor,
+  trail: Trail,
+  span: string,
+) {
   const { outside } = call
   const gives = ending.ending === "worked" ? parse(outside.gives, ending.gives) : null
-  if (gives && !gives.ok) engine.onBroken(new TypeError(`${job.name} gave back something the plan doesn't describe`), job.name)
+  if (gives && !gives.ok)
+    engine.onBroken(new TypeError(`${job.name} gave back something the plan doesn't describe`), job.name)
   const answer = ending.ending === "worked" && !gives?.ok ? "noAnswer" : ending.ending
   const waited = answer === "noAnswer" ? pauses[job.tries - 1] : undefined
   const logged = gives?.ok ? loggedOnly(outside.gives, gives.value) : {}
@@ -154,7 +178,13 @@ async function land(engine: Engine, call: Call, job: Job, { ending }: Made, acto
     await changes.remove(laterTable, job.id)
     const step = answer === "worked" ? call.worked : answer === "refused" ? call.refused : call.noAnswer
     const given = { ...(gives?.ok && gives.value), ...(ending.ending === "refused" && { why: ending.why }) }
-    const done = await causedMove(engine, step, job.sends.id, given, { because: job.name, actor, changes, trail, span })
+    const done = await causedMove(engine, step, job.sends.id, given, {
+      because: job.name,
+      actor,
+      changes,
+      trail,
+      span,
+    })
     if (!done.ok) await keepLateAnswer(engine, call, job, answer, given, changes)
     await save(changes, trail, span)
     const group = answer === "worked" && done.ok ? "done" : "outside"
@@ -163,7 +193,14 @@ async function land(engine: Engine, call: Call, job: Job, { ending }: Made, acto
 }
 
 /** The thing moved on before the answer came. Nothing moves, but what happened outside is still written down. */
-async function keepLateAnswer({ clock, ids }: Engine, call: Call, job: Job, answer: string, given: object, changes: Draft) {
+async function keepLateAnswer(
+  { clock, ids }: Engine,
+  call: Call,
+  job: Job,
+  answer: string,
+  given: object,
+  changes: Draft,
+) {
   const row = await changes.get(call.thing, job.sends.id)
   const state = String(row?.["state"] ?? "gone")
   const version = Number(row?.["version"] ?? 0) + 1
@@ -195,10 +232,18 @@ function save(changes: Draft, trail: Trail, span: string) {
 type Cause = { because: string; actor: Actor; changes: Draft; trail: Trail; span: string }
 
 /** Make a move nobody asked for. If it is refused, nothing it did is kept, but the job is still over. */
-async function causedMove(engine: Engine, step: Step, id: string, given: object, cause: Cause): Promise<Moved | Refused> {
+async function causedMove(
+  engine: Engine,
+  step: Step,
+  id: string,
+  given: object,
+  cause: Cause,
+): Promise<Moved | Refused> {
   const { plan, ids, work, clock } = engine
   const { because, actor, changes, trail, span } = cause
-  const input = Object.fromEntries(Object.keys(step.operation.input).map((name) => [name, Reflect.get(given, name) ?? null]))
+  const input = Object.fromEntries(
+    Object.keys(step.operation.input).map((name) => [name, Reflect.get(given, name) ?? null]),
+  )
   const attempt = draft(changes)
   const setting = { plan, draft: attempt, actor, now: clock(), ids, work, trail }
   const done = await trail.time(
@@ -230,20 +275,44 @@ export async function timeUp(engine: Engine, row: Row): Promise<void> {
   })
   if (!waiting || !step) return
   const actor: Actor = { id: "system", roles: [], scope: String(row["scope"]) }
-  const about = { kind: "deadline", name: step.name, thing, id, request: null, could: false, tries: 1, actor } as const
-  await observed(engine, about, { trace: traceId(), parent: null }, (trail, span) =>
-    engine.store.transaction(async (tx) => {
-      const changes = draft(tx)
-      const still = await changes.get(laterTable, row.id)
-      const subject = await changes.get(thing, id)
-      await changes.remove(laterTable, row.id)
-      if (!still || subject?.["visit"] !== row["visit"]) {
-        await changes.save()
-        return { value: undefined, result: { outcome: "WrongState", because: "it moved on first" } }
-      }
-      const done = await causedMove(engine, step, id, {}, { because: `time ran out in ${String(subject?.["state"])}`, actor, changes, trail, span })
-      await save(changes, trail, span)
-      const { then = [], ...result } = caused(step, done)
-      return { value: undefined, result: { ...result, then: then.slice(1), outcome: done.ok ? "done" : done.error.tag } }
-    }), () => undefined)
+  const about = {
+    kind: "deadline",
+    name: step.name,
+    thing,
+    id,
+    request: null,
+    could: false,
+    tries: 1,
+    actor,
+  } as const
+  await observed(
+    engine,
+    about,
+    { trace: traceId(), parent: null },
+    (trail, span) =>
+      engine.store.transaction(async (tx) => {
+        const changes = draft(tx)
+        const still = await changes.get(laterTable, row.id)
+        const subject = await changes.get(thing, id)
+        await changes.remove(laterTable, row.id)
+        if (!still || subject?.["visit"] !== row["visit"]) {
+          await changes.save()
+          return { value: undefined, result: { outcome: "WrongState", because: "it moved on first" } }
+        }
+        const done = await causedMove(
+          engine,
+          step,
+          id,
+          {},
+          { because: `time ran out in ${String(subject?.["state"])}`, actor, changes, trail, span },
+        )
+        await save(changes, trail, span)
+        const { then = [], ...result } = caused(step, done)
+        return {
+          value: undefined,
+          result: { ...result, then: then.slice(1), outcome: done.ok ? "done" : done.error.tag },
+        }
+      }),
+    () => undefined,
+  )
 }

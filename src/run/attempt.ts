@@ -43,7 +43,10 @@ export function ask(engine: Engine, asked: Ask): Promise<Answer> {
     async (trail, span) => {
       if (step) return operate(engine, step, asked, trail, span)
       if (reading) return look(engine, reading, asked)
-      return failed({ tag: "BadInput", problems: [{ field: "operation", needs: "to be one that is in the plan" }] })
+      return failed({
+        tag: "BadInput",
+        problems: [{ field: "operation", needs: "to be one that is in the plan" }],
+      })
     },
     () => ({ ok: false, error: { tag: "Broken", trace } }),
   )
@@ -53,7 +56,8 @@ function failed(error: AnyError, more: Partial<Result> = {}): Ended {
   return { value: { ok: false, error }, result: { outcome: error.tag, in: error.in ?? null, ...more } }
 }
 
-type Admitted = { ok: true; input: Record<string, unknown>; logged: Record<string, unknown> } | { ok: false; ended: Ended }
+type Admitted =
+  { ok: true; input: Record<string, unknown>; logged: Record<string, unknown> } | { ok: false; ended: Ended }
 
 /** Who is asking comes before what they sent, so a stranger learns nothing about the input. */
 function admit(who: Step["operation"]["who"], fields: Fields, { actor, input }: Ask): Admitted {
@@ -86,7 +90,15 @@ async function operate(engine: Engine, step: Step, asked: Ask, trail: Trail, spa
     const { row, from, to, then } = done
     return {
       value: { ok: true, ...visible(operation.record, row, [...operation.shows]) },
-      result: { outcome: "done", id: row.id, from, to, then, event: operation.emits.tag, logged: { ...logged, ...done.logged } },
+      result: {
+        outcome: "done",
+        id: row.id,
+        from,
+        to,
+        then,
+        event: operation.emits.tag,
+        logged: { ...logged, ...done.logged },
+      },
     }
   })
 }
@@ -145,7 +157,10 @@ async function look(engine: Engine, { name, thing, read }: Reading, asked: Ask):
       if (typeof code !== "function") throw new TypeError(`${name} has no code`)
       const seen = { input, actor, now: engine.clock(), ...finder(tx, scope) }
       const given: unknown = await Reflect.apply(code, undefined, [seen])
-      return { value: { ok: true, ...checked(read.gives, given, `the code for ${name}`) }, result: { outcome: "done", logged } }
+      return {
+        value: { ok: true, ...checked(read.gives, given, `the code for ${name}`) },
+        result: { outcome: "done", logged },
+      }
     }
     if (read.answer === "many") {
       const match = { scope, ...whereFor(read.where, input, actor) }

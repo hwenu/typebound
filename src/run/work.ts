@@ -41,7 +41,11 @@ type Made<F extends Fields, W extends string> = { readonly [K in W & keyof F]: V
   readonly [K in Exclude<keyof F, W> | "id" | "state"]?: never
 }
 type OperationWork<O> =
-  TermsOf<O> extends { record: infer R extends RecordOf; input: infer I extends Fields; work: infer W extends string }
+  TermsOf<O> extends {
+    record: infer R extends RecordOf
+    input: infer I extends Fields
+    work: infer W extends string
+  }
     ? O extends { readonly creates: true }
       ? (asked: AskingNew<InputOf<I>>) => Made<FieldsOf<R>, W>
       : (asked: Asking<R, InputOf<I>>) => Made<FieldsOf<R>, W>

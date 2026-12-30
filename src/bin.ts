@@ -17,7 +17,8 @@ type Printed = { code: number; text: string }
 process.exitCode = await main(process.argv.slice(2))
 
 async function main([command, file, name]: string[]): Promise<number> {
-  const { code, text } = command && file ? await run(command, resolve(file), name) : { code: command ? 2 : 0, text: usage }
+  const { code, text } =
+    command && file ? await run(command, resolve(file), name) : { code: command ? 2 : 0, text: usage }
   console[code ? "error" : "log"](text)
   return code
 }
@@ -36,7 +37,13 @@ async function run(command: string, file: string, name: string | undefined): Pro
     case "approve":
       return approve(app, approved)
     case "gaps":
-      return { code: 0, text: gaps(app).map((gap) => `${gap.name}  ${gap.thing}/work/${gap.part}.ts`).join("\n") || "The plan needs no code." }
+      return {
+        code: 0,
+        text:
+          gaps(app)
+            .map((gap) => `${gap.name}  ${gap.thing}/work/${gap.part}.ts`)
+            .join("\n") || "The plan needs no code.",
+      }
     case "brief":
       return { code: 0, text: brief(app, name ?? "") }
     default:
@@ -54,7 +61,9 @@ type Resolve = NonNullable<Parameters<typeof registerHooks>[0]["resolve"]>
 
 /** Projects with a bundler leave out the ending, or write .js for a .ts file. Node needs the real name. */
 function findSource(...[wanted, context, next]: Parameters<Resolve>): ReturnType<Resolve> {
-  const names = wanted.startsWith(".") ? [wanted, `${wanted}.ts`, wanted.replace(/\.js$/, ".ts"), `${wanted}/index.ts`] : [wanted]
+  const names = wanted.startsWith(".")
+    ? [wanted, `${wanted}.ts`, wanted.replace(/\.js$/, ".ts"), `${wanted}/index.ts`]
+    : [wanted]
   let first: unknown
   for (const name of names) {
     try {
@@ -73,16 +82,25 @@ function isApp(raw: unknown): raw is App {
 
 function check(app: App, approved: string): Printed {
   const wrong = problems(app)
-  if (wrong.length) return { code: 1, text: `The plan for ${app.name} isn't ready:\n${wrong.map((one) => `  - ${one}`).join("\n")}` }
+  if (wrong.length)
+    return {
+      code: 1,
+      text: `The plan for ${app.name} isn't ready:\n${wrong.map((one) => `  - ${one}`).join("\n")}`,
+    }
   const shown = relative(process.cwd(), approved)
-  if (!existsSync(approved)) return { code: 1, text: `The plan is sound, but nobody has approved it. Read it, then run typebound approve.` }
+  if (!existsSync(approved))
+    return { code: 1, text: `The plan is sound, but nobody has approved it. Read it, then run typebound approve.` }
   const [before, after] = [readFileSync(approved, "utf8").split("\n"), readback(app).split("\n")]
   const changes = [
     ...before.filter((line) => !after.includes(line)).map((line) => `- ${line}`),
     ...after.filter((line) => !before.includes(line)).map((line) => `+ ${line}`),
   ]
-  if (before.join("\n") === after.join("\n")) return { code: 0, text: `The plan for ${app.name} is sound and matches ${shown}.` }
-  return { code: 1, text: `The plan changed since it was approved in ${shown}:\n${changes.join("\n") || "The order changed."}` }
+  if (before.join("\n") === after.join("\n"))
+    return { code: 0, text: `The plan for ${app.name} is sound and matches ${shown}.` }
+  return {
+    code: 1,
+    text: `The plan changed since it was approved in ${shown}:\n${changes.join("\n") || "The order changed."}`,
+  }
 }
 
 function approve(app: App, approved: string): Printed {

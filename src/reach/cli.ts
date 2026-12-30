@@ -49,7 +49,13 @@ function commandsOf(app: App): Command[] {
       input: step.operation.input,
       says: errorsOf(step).map(({ error }) => error.tag),
     })),
-    ...[...reads.values()].map(({ name, read }) => ({ name, does: read.does, needsId: read.answer === "one", input: read.input, says: [] })),
+    ...[...reads.values()].map(({ name, read }) => ({
+      name,
+      does: read.does,
+      needsId: read.answer === "one",
+      input: read.input,
+      says: [],
+    })),
   ]
 }
 
@@ -57,7 +63,11 @@ function listCommands(app: App, commands: readonly Command[], thing: string | un
   const shown = commands.filter(({ name }) => name.startsWith(`${thing}.`))
   const rows = shown.length ? shown : commands
   const width = Math.max(...rows.map((one) => usage(one).length))
-  return [`${app.name} <thing> <operation> [id] [--field value]`, "", ...rows.map((one) => `  ${usage(one).padEnd(width)}  ${one.does}`)].join("\n")
+  return [
+    `${app.name} <thing> <operation> [id] [--field value]`,
+    "",
+    ...rows.map((one) => `  ${usage(one).padEnd(width)}  ${one.does}`),
+  ].join("\n")
 }
 
 function usage({ name, needsId }: Command) {
@@ -66,14 +76,18 @@ function usage({ name, needsId }: Command) {
 
 function help(app: App, command: Command): string {
   const { does, input, says } = command
-  const flags = Object.entries(input).map(([name, field]) => `  --${name}  ${[needs(field), field.optional && "optional", field.note].filter(Boolean).join(", ")}`)
+  const width = Math.max(9, ...Object.keys(input).map((name) => name.length))
+  const flag = (name: string, about: string) => `  --${name.padEnd(width)}  ${about}`
+  const flags = Object.entries(input).map(([name, field]) =>
+    flag(name, [needs(field), field.optional && "optional", field.note].filter(Boolean).join(", ")),
+  )
   return [
     `${app.name} ${usage(command)}`,
     does,
     ...(flags.length ? ["", ...flags] : []),
     "",
-    "  --could     only ask whether it would work",
-    "  --request   an id of your own, so sending it twice does it once",
+    flag("could", "only ask whether it would work"),
+    flag("request", "an id of your own, so sending it twice does it once"),
     ...(says.length ? ["", `It can say no with ${says.join(", ")}.`] : []),
   ].join("\n")
 }
@@ -97,7 +111,8 @@ function readFlags(fields: Fields, words: readonly string[]): Read | string {
       continue
     }
     if (!field) return `There is no --${name} here.`
-    if (field.kind === "list" && field.of && !value.startsWith("[")) input[name] = [...[input[name] ?? []].flat(), convert(field.of, value)]
+    if (field.kind === "list" && field.of && !value.startsWith("["))
+      input[name] = [...[input[name] ?? []].flat(), convert(field.of, value)]
     else input[name] = convert(field, value)
   }
   return read

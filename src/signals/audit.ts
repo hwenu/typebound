@@ -16,8 +16,14 @@ type Evidence = {
  */
 export async function audit({ live, signals, metrics }: Evidence): Promise<string[]> {
   const { engine } = live
-  const rows = await engine.store.transaction((tx) => tx.find(historyTable, { match: {}, order: ["at", "oldest"], limit: 1_000_000 }))
-  const saved = rows.map((row): Saved => ({ operation: String(row["operation"]), trace: String(row["trace"]), because: row["because"] }))
+  const rows = await engine.store.transaction((tx) =>
+    tx.find(historyTable, { match: {}, order: ["at", "oldest"], limit: 1_000_000 }),
+  )
+  const saved = rows.map((row): Saved => ({
+    operation: String(row["operation"]),
+    trace: String(row["trace"]),
+    because: row["because"],
+  }))
   return [
     ...countsAgree(engine.attempts, signals.events),
     ...tracesAgree(signals),
@@ -45,14 +51,17 @@ function tracesAgree({ events, spans }: Signals): string[] {
   for (const event of events) {
     const root = byId.get(event.span)
     if (!root) found.push(`${event.name} has a wide event but no span in trace ${event.trace}.`)
-    else if (root.trace !== event.trace || root.name !== event.name) found.push(`${event.name} is linked to a span for ${root.name}.`)
+    else if (root.trace !== event.trace || root.name !== event.name)
+      found.push(`${event.name} is linked to a span for ${root.name}.`)
   }
   const roots = new Set(events.map((event) => event.span))
   for (const span of spans) {
     const parent = span.parent === null ? undefined : byId.get(span.parent)
     if (!roots.has(span.span) && !parent) found.push(`The span ${span.name} has lost its parent.`)
-    if (parent && parent.trace !== span.trace) found.push(`The span ${span.name} is in a different trace from its parent.`)
-    if ((span.status === "error") !== (span.outcome === "Broken")) found.push(`The span ${span.name} is ${span.status}, but it ended as ${span.outcome}.`)
+    if (parent && parent.trace !== span.trace)
+      found.push(`The span ${span.name} is in a different trace from its parent.`)
+    if ((span.status === "error") !== (span.outcome === "Broken"))
+      found.push(`The span ${span.name} is ${span.status}, but it ended as ${span.outcome}.`)
   }
   return found
 }
@@ -77,7 +86,9 @@ function savedBy({ kind, name, outcome, event, then, could, repeat }: WideEvent)
 
 /** What was saved is the truth. Every success has exactly its own entries, and a refusal has none. */
 function historyAgrees(events: Signals["events"], saved: readonly Saved[]): string[] {
-  const expected = events.flatMap((event) => savedBy(event).map((operation) => `${operation} in trace ${event.trace}`))
+  const expected = events.flatMap((event) =>
+    savedBy(event).map((operation) => `${operation} in trace ${event.trace}`),
+  )
   const actual = saved.map(({ operation, trace }) => `${operation} in trace ${trace}`)
   return [...new Set([...expected, ...actual])].flatMap((key) => {
     const told = expected.filter((one) => one === key).length

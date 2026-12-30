@@ -7,17 +7,24 @@ import { fieldsWords, listed } from "./words.js"
 /** Everything somebody needs to fill one gap, and nothing else. Give one to each implementing agent. */
 export function brief(app: App, name: string): string {
   const gap = gaps(app).find((one) => one.name === name)
-  if (!gap) return `The plan has no gap called ${name}. It needs code for ${listed(gaps(app).map((one) => one.name)) || "nothing"}.\n`
-  return [
-    `# Write the code for ${name}`,
-    ...(gap.kind === "operation" ? operationBrief(app, gap) : gap.kind === "read" ? readBrief(app, gap) : outsideBrief(app, gap)),
-    "## Rules",
+  if (!gap)
+    return `The plan has no gap called ${name}. It needs code for ${listed(gaps(app).map((one) => one.name)) || "nothing"}.\n`
+  return (
     [
-      `- Export one thing called \`${gap.part}\`, typed as \`Work<typeof plan>\`. If it compiles, its shape is right.`,
-      "- Don't change the plan. If the plan is wrong or unclear, stop and say so.",
-      "- Don't add logging, metrics or checks on who is asking. They already happen.",
-    ].join("\n"),
-  ].join("\n\n") + "\n"
+      `# Write the code for ${name}`,
+      ...(gap.kind === "operation"
+        ? operationBrief(app, gap)
+        : gap.kind === "read"
+          ? readBrief(app, gap)
+          : outsideBrief(app, gap)),
+      "## Rules",
+      [
+        `- Export one thing called \`${gap.part}\`, typed as \`Work<typeof plan>\`. If it compiles, its shape is right.`,
+        "- Don't change the plan. If the plan is wrong or unclear, stop and say so.",
+        "- Don't add logging, metrics or checks on who is asking. They already happen.",
+      ].join("\n"),
+    ].join("\n\n") + "\n"
+  )
 }
 
 function given(fields: Fields) {
@@ -27,7 +34,14 @@ function given(fields: Fields) {
 function code(gap: Gap, folder: string, body: string) {
   return [
     `Put this in \`${gap.thing}/work/${gap.part}.ts\`:`,
-    ["```ts", 'import type { Work } from "typebound"', `import type { ${gap.part} as plan } from "../${folder}/${gap.part}.ts"`, "", body, "```"].join("\n"),
+    [
+      "```ts",
+      'import type { Work } from "typebound"',
+      `import type { ${gap.part} as plan } from "../${folder}/${gap.part}.ts"`,
+      "",
+      body,
+      "```",
+    ].join("\n"),
   ]
 }
 
@@ -46,7 +60,9 @@ function operationBrief(app: App, gap: Gap): string[] {
     [
       `- You get \`input\`: ${given(input)}.`,
       ...(creates ? [] : [`- You get \`${record.name}\`, as it was before: ${given(record.fields)}.`]),
-      refuse.length ? `- Already checked before your code runs: ${listed(refuse.map(({ error }) => error.tag))}.` : "- Who is asking and the state are already checked before your code runs.",
+      refuse.length
+        ? `- Already checked before your code runs: ${listed(refuse.map(({ error }) => error.tag))}.`
+        : "- Who is asking and the state are already checked before your code runs.",
       "- It runs in the middle of a save, so it can't wait for anything. If it needs the network, the plan needs an outside call.",
     ].join("\n"),
   ]
@@ -58,7 +74,11 @@ function readBrief(app: App, gap: Gap): string[] {
   const { does, input, gives } = reading.read
   return [
     does,
-    ...code(gap, "reads", `export const ${gap.part}: Work<typeof plan> = async ({ input, actor, now, get, find }) => ({ ${Object.keys(gives).join(", ")} })`),
+    ...code(
+      gap,
+      "reads",
+      `export const ${gap.part}: Work<typeof plan> = async ({ input, actor, now, get, find }) => ({ ${Object.keys(gives).join(", ")} })`,
+    ),
     [
       `- You get \`input\`: ${given(input)}.`,
       `- Give back ${given(gives)}.`,
@@ -72,7 +92,9 @@ function outsideBrief(app: App, gap: Gap): string[] {
   if (!call) return []
   const { does, sends, gives, ifUnsure, record } = call.outside
   const sent = Object.fromEntries(Object.entries(record.fields).filter(([field]) => sends.includes(field)))
-  const functions = gap.functions.map((name) => `  async ${name}({ ${name === "send" ? "sends, " : ""}key, signal, traceparent }) {},`)
+  const functions = gap.functions.map(
+    (name) => `  async ${name}({ ${name === "send" ? "sends, " : ""}key, signal, traceparent }) {},`,
+  )
   return [
     does,
     ...code(gap, "outside", [`export const ${gap.part}: Work<typeof plan> = {`, ...functions, "}"].join("\n")),

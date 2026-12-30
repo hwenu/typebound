@@ -6,7 +6,12 @@ import type { Problem } from "../language/fields.js"
  * `in` names the operation that said no, when it wasn't the one you asked for.
  */
 export type NotAllowed = { readonly tag: "NotAllowed"; readonly needs: readonly string[]; readonly in?: string }
-export type NotFound = { readonly tag: "NotFound"; readonly thing: string; readonly id: string; readonly in?: string }
+export type NotFound = {
+  readonly tag: "NotFound"
+  readonly thing: string
+  readonly id: string
+  readonly in?: string
+}
 export type WrongState = {
   readonly tag: "WrongState"
   readonly state: string
@@ -25,8 +30,7 @@ export type Tagged = { readonly tag: string; readonly in?: string }
 /** An error whose details TypeScript doesn't know yet, as it travels between processes. */
 export type AnyError = Tagged & Readonly<Record<string, unknown>>
 export type Answer<Done = Readonly<Record<string, unknown>>, Error extends Tagged = AnyError> =
-  | ({ readonly ok: true } & Done)
-  | { readonly ok: false; readonly error: Error }
+  ({ readonly ok: true } & Done) | { readonly ok: false; readonly error: Error }
 
 /** Which group an error belongs to decides what a caller should do with it. */
 export type Group = "business" | "now" | "input" | "outside" | "bug"
@@ -55,8 +59,14 @@ type Results<H> = { [K in keyof H]: H[K] extends (...given: never[]) => infer R 
 type NoOthers<H, A> = { readonly [K in Exclude<keyof H, keyof Handlers<A>>]: { "this can't happen": never } }
 
 /** Handle every way it can end. Leaving one out doesn't compile, and nor does one that can't happen. */
-export function match<A extends Answer<unknown, Tagged>, H extends Handlers<A>>(answer: A, handlers: H & NoOthers<H, A>): Results<H>
-export function match(answer: Answer, handlers: Record<string, ((given: unknown) => unknown) | undefined>): unknown {
+export function match<A extends Answer<unknown, Tagged>, H extends Handlers<A>>(
+  answer: A,
+  handlers: H & NoOthers<H, A>,
+): Results<H>
+export function match(
+  answer: Answer,
+  handlers: Record<string, ((given: unknown) => unknown) | undefined>,
+): unknown {
   const handler = answer.ok ? handlers["ok"] : handlers[answer.error.tag]
   return handler?.(answer.ok ? answer : answer.error)
 }

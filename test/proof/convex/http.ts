@@ -15,6 +15,14 @@ function who(request: Request): Actor | null {
 }
 
 const router = httpRouter()
-router.route({ path: "/mcp", method: "POST", handler: httpActionGeneric((ctx, request) => mcp(live(ctx), { who })(request)) })
-router.route({ pathPrefix: "/", method: "POST", handler: httpActionGeneric((ctx, request) => http(live(ctx), { who })(request)) })
+router.route({
+  path: "/mcp",
+  method: "POST",
+  handler: httpActionGeneric((ctx, request) => mcp(live(ctx), { who })(request)),
+})
+router.route({
+  pathPrefix: "/",
+  method: "POST",
+  handler: httpActionGeneric((ctx, request) => http(live(ctx), { who })(request)),
+})
 export default router

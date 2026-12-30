@@ -1,6 +1,14 @@
 import type { GenericDatabaseReader, GenericDatabaseWriter } from "convex/server"
 import type { Layout } from "../plan/layout.js"
-import { historyTable, laterTable, matches, type Row, type Search, type Store, type Transaction } from "../stores/store.js"
+import {
+  historyTable,
+  laterTable,
+  matches,
+  type Row,
+  type Search,
+  type Store,
+  type Transaction,
+} from "../stores/store.js"
 import { lookedUp } from "./tables.js"
 
 /** Every table a plan makes looks like this to the library. */
@@ -98,8 +106,10 @@ function queriesFor(plan: Layout, db: Reader, table: string, { match, order: [, 
   const { scope, state, request, thing, subject } = match
   const query = db.query(table)
   if (table === laterTable) return [query.withIndex("byTime").order(way)]
-  if (table === historyTable && request !== undefined) return [query.withIndex("byRequest", (q) => q.eq("request", request)).order(way)]
-  if (table === historyTable) return [query.withIndex("bySubject", (q) => q.eq("thing", thing).eq("subject", subject)).order(way)]
+  if (table === historyTable && request !== undefined)
+    return [query.withIndex("byRequest", (q) => q.eq("request", request)).order(way)]
+  if (table === historyTable)
+    return [query.withIndex("bySubject", (q) => q.eq("thing", thing).eq("subject", subject)).order(way)]
   const fields = plan.things.get(table)?.record.fields ?? {}
   const by = lookedUp(fields).find((field) => typeof match[field] === "string")
   if (by) return [query.withIndex(`by_${by}`, (q) => q.eq("scope", scope).eq(by, match[by])).order(way)]

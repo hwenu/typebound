@@ -27,7 +27,10 @@ test("a call that works makes the move the plan gives it", async () => {
   assert.equal(await w.live.tick(), 1)
   assert.equal(await stateOf(w, run), "working")
   const event = w.signals.events.at(-1)
-  assert.deepEqual([event?.name, event?.outcome, event?.then, event?.logged], ["run.launch", "worked", ["run.begin"], { sandbox: "box-1" }])
+  assert.deepEqual(
+    [event?.name, event?.outcome, event?.then, event?.logged],
+    ["run.launch", "worked", ["run.begin"], { sandbox: "box-1" }],
+  )
   assert.equal(event?.trace, w.signals.events.find((one) => one.name === "run.open")?.trace)
   await agrees(w)
 })
@@ -53,7 +56,10 @@ test("a lost answer is looked up, and never sent twice", async () => {
   w.wait(seconds(5))
   await w.live.tick()
   assert.equal(await stateOf(w, run), "working")
-  assert.deepEqual(w.boxes.calls.map((call) => call.split(" ")[0]), ["start", "find"])
+  assert.deepEqual(
+    w.boxes.calls.map((call) => call.split(" ")[0]),
+    ["start", "find"],
+  )
   await agrees(w)
 })
 
@@ -68,7 +74,10 @@ test("an answer that never comes ends as no answer, after looking five times", a
     }
   }
   assert.equal(await stateOf(w, run), "lost")
-  assert.deepEqual(w.boxes.calls.map((call) => call.split(" ")[0]), ["start", "find", "find", "find", "find", "find"])
+  assert.deepEqual(
+    w.boxes.calls.map((call) => call.split(" ")[0]),
+    ["start", "find", "find", "find", "find", "find"],
+  )
   await agrees(w)
 })
 
@@ -121,7 +130,10 @@ test("an answer that comes too late moves nothing, but is still written down", a
   }
   await w.live.tick()
   const last = (await w.live.history({ thing: "run", id: run })).at(-1)
-  assert.deepEqual([last?.operation, last?.event, last?.to, last?.changed], ["run.launch", "worked", "stopped", { sandbox: "box-1" }])
+  assert.deepEqual(
+    [last?.operation, last?.event, last?.to, last?.changed],
+    ["run.launch", "worked", "stopped", { sandbox: "box-1" }],
+  )
   const event = w.signals.events.at(-1)
   assert.deepEqual([event?.outcome, event?.group, event?.because], ["worked", "outside", "run.begin: WrongState"])
   await agrees(w)
@@ -151,7 +163,11 @@ test("a worker that takes too long loses the run, but not one that finished", as
   w.wait(1)
   await w.live.tick()
   assert.equal(await stateOf(w, run), "failed")
-  assert.deepEqual(refusal(await w.pi.run.submit(run, { files: ["a"] })), { tag: "WrongState", state: "failed", allows: [] })
+  assert.deepEqual(refusal(await w.pi.run.submit(run, { files: ["a"] })), {
+    tag: "WrongState",
+    state: "failed",
+    allows: [],
+  })
   await agrees(w)
 })
 

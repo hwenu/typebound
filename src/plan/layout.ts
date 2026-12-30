@@ -61,8 +61,17 @@ function build(app: App): Layout {
   const byOperation = new Map<Operation, Step>()
   for (const [thing, parts] of things)
     for (const [move, operation] of Object.entries(parts.operations)) {
-      const step = { name: `${thing}.${move}`, thing, move, operation, arrows: arrowsFor(parts, move), then: [], causes: [] }
-      if (byOperation.has(operation)) mistakes.push(`${step.name} is already used as ${byOperation.get(operation)?.name}.`)
+      const step = {
+        name: `${thing}.${move}`,
+        thing,
+        move,
+        operation,
+        arrows: arrowsFor(parts, move),
+        then: [],
+        causes: [],
+      }
+      if (byOperation.has(operation))
+        mistakes.push(`${step.name} is already used as ${byOperation.get(operation)?.name}.`)
       steps.set(step.name, step)
       byOperation.set(operation, step)
     }
@@ -87,10 +96,13 @@ function build(app: App): Layout {
   const timeouts: Timeout[] = []
   const reads = new Map<string, Reading>()
   for (const [thing, parts] of things) {
-    for (const [key, read] of Object.entries(parts.reads)) reads.set(`${thing}.${key}`, { name: `${thing}.${key}`, thing, read })
+    for (const [key, read] of Object.entries(parts.reads))
+      reads.set(`${thing}.${key}`, { name: `${thing}.${key}`, thing, read })
     for (const [key, outside] of Object.entries(parts.outside)) {
       const name = `${thing}.${key}`
-      const [worked, refused, noAnswer] = [outside.worked, outside.refused, outside.noAnswer].map((op) => stepOf(op, name))
+      const [worked, refused, noAnswer] = [outside.worked, outside.refused, outside.noAnswer].map((op) =>
+        stepOf(op, name),
+      )
       if (!worked || !refused || !noAnswer) continue
       calls.set(name, { name, thing, outside, worked, refused, noAnswer })
       for (const step of new Set([worked, refused, noAnswer])) step.causes.push(name)
@@ -161,7 +173,9 @@ export function movedOn({ steps, things }: Layout, { name, thing, outside, worke
       const to = step.arrows.get(state)
       if (to !== undefined) reached.add(to)
     }
-  return Object.keys(things.get(thing)?.states ?? {}).filter((state) => reached.has(state) && !worked.arrows.has(state))
+  return Object.keys(things.get(thing)?.states ?? {}).filter(
+    (state) => reached.has(state) && !worked.arrows.has(state),
+  )
 }
 
 /** A move only this call can make can't happen while it is still running. */

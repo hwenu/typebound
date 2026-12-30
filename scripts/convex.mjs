@@ -13,7 +13,10 @@ try {
   cpSync(join(root, "test/proof"), folder, { recursive: true })
   cpSync(join(root, "examples/factory"), join(folder, "factory"), { recursive: true })
   const [packed] = JSON.parse(
-    execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", folder], { cwd: root, encoding: "utf8" }),
+    execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", folder], {
+      cwd: root,
+      encoding: "utf8",
+    }),
   )
   const { convex, typescript, "@types/node": node } = pkg.devDependencies
   const project = {
@@ -34,8 +37,21 @@ try {
 function proveOn(library) {
   const home = join(folder, "home")
   mkdirSync(home)
-  const env = { HOME: home, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, CONVEX_AGENT_MODE: "anonymous", CONVEX_TMPDIR: folder }
-  const dev = ["node_modules/convex/bin/main.js", "dev", "--once", "--tail-logs", "disable", "--run", "proof:check"]
+  const env = {
+    HOME: home,
+    PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+    CONVEX_AGENT_MODE: "anonymous",
+    CONVEX_TMPDIR: folder,
+  }
+  const dev = [
+    "node_modules/convex/bin/main.js",
+    "dev",
+    "--once",
+    "--tail-logs",
+    "disable",
+    "--run",
+    "proof:check",
+  ]
   execFileSync(process.execPath, dev, { ...options, env })
   console.log(`${library} passed on a real Convex backend.`)
 }

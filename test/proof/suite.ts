@@ -7,7 +7,8 @@ type Outside = { readonly url: string; readonly fetch: Fetch; readonly sleep: (m
 /** The same checks for a pretend Convex and a real one. Everything goes in through HTTP. */
 export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]> {
   const passed: string[] = []
-  const as = (key: string) => connect<typeof quick>({ url, key, fetch: (input, init) => fetch(String(input), init) })
+  const as = (key: string) =>
+    connect<typeof quick>({ url, key, fetch: (input, init) => fetch(String(input), init) })
   const ada = as("ada")
   const bo = as("bo")
 
@@ -39,10 +40,14 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
     throw new Error(`${worker} never got a run`)
   }
 
-  check("a stranger is turned away", await connect<typeof quick>({ url, fetch: (input, init) => fetch(String(input), init) }).task.show("x"), {
-    ok: false,
-    error: { tag: "NotSignedIn" },
-  })
+  check(
+    "a stranger is turned away",
+    await connect<typeof quick>({ url, fetch: (input, init) => fetch(String(input), init) }).task.show("x"),
+    {
+      ok: false,
+      error: { tag: "NotSignedIn" },
+    },
+  )
 
   const task = await plan()
   const run = await open(task, "pi")
@@ -52,11 +57,22 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
     error: { tag: "BudgetSpent", budget: 500, spent: 100, in: "task.spend" },
   })
   check("a refusal saves nothing", await ada.run.cost({ task }), { ok: true, cents: 100, tries: 1 })
-  check("somebody else's run doesn't exist", await as("mo").run.submit(run, { files: ["a"] }), { ok: false, error: { tag: "NotFound", thing: "run", id: run } })
+  check("somebody else's run doesn't exist", await as("mo").run.submit(run, { files: ["a"] }), {
+    ok: false,
+    error: { tag: "NotFound", thing: "run", id: run },
+  })
   const first = await as("pi").run.submit(run, { files: ["a"] }, { request: "one" })
-  check("the same request twice gets the first answer", await as("pi").run.submit(run, { files: ["a"] }, { request: "one" }), first)
+  check(
+    "the same request twice gets the first answer",
+    await as("pi").run.submit(run, { files: ["a"] }, { request: "one" }),
+    first,
+  )
   check("asking whether it could work changes nothing", (await bo.could.run.approve(run)).ok, true)
-  check("two people at once: one wins", (await Promise.all([bo.run.approve(run), bo.run.approve(run)])).map(({ ok }) => ok).sort(), [false, true])
+  check(
+    "two people at once: one wins",
+    (await Promise.all([bo.run.approve(run), bo.run.approve(run)])).map(({ ok }) => ok).sort(),
+    [false, true],
+  )
   const shown = await ada.task.show(task)
   check("approving closes the task in the same save", shown.ok && shown.state, "done")
 
@@ -65,7 +81,11 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
   const slow = await open(other, "slow")
   await ready("slow")
   check("a lost answer is looked up", (await ready("quiet")).sandbox, "found")
-  for (let waited = 0; waited < 20_000 && (await as("slow").run.submit(slow, { files: [] })).ok === false; waited += 500) {
+  for (
+    let waited = 0;
+    waited < 20_000 && (await as("slow").run.submit(slow, { files: [] })).ok === false;
+    waited += 500
+  ) {
     const mine = await as("slow").run.mine()
     if (mine.ok && !mine.found.length) break
     await sleep(500)
@@ -78,7 +98,14 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
   await open(third, "b")
   await Promise.all([ready("a"), ready("b")])
   check("cancelling reaches every run", (await ada.task.cancel(third)).ok, true)
-  check("and they have stopped", [await as("a").run.mine(), await as("b").run.mine()], [{ ok: true, found: [] }, { ok: true, found: [] }])
+  check(
+    "and they have stopped",
+    [await as("a").run.mine(), await as("b").run.mine()],
+    [
+      { ok: true, found: [] },
+      { ok: true, found: [] },
+    ],
+  )
 
   const listed = await fetch(`${url}/mcp`, {
     method: "POST",
@@ -86,11 +113,19 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   })
   const { result } = await listed.json()
-  check("an agent gets its own tools", result.tools.map(({ name }: { name: string }) => name), ["run_submit", "question_ask", "run_mine"])
+  check(
+    "an agent gets its own tools",
+    result.tools.map(({ name }: { name: string }) => name),
+    ["run_submit", "question_ask", "run_mine"],
+  )
   return passed
 }
 
 /** Convex sorts the names inside an answer, so compare them sorted. */
 function words(value: unknown): string {
-  return JSON.stringify(value, (_, one) => (Object.prototype.toString.call(one) === "[object Object]" ? Object.fromEntries(Object.entries(one).sort()) : one))
+  return JSON.stringify(value, (_, one) =>
+    Object.prototype.toString.call(one) === "[object Object]"
+      ? Object.fromEntries(Object.entries(one).sort())
+      : one,
+  )
 }
