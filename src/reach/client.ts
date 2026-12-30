@@ -1,6 +1,9 @@
 import type { Answer } from "../run/answers.js"
 import type { Client } from "../run/client.js"
 
+// Names TypeScript needs when it writes .d.ts files for functions that wrap remote().
+export type { Answer, AnyError } from "../run/answers.js"
+
 export type NotSignedIn = { readonly tag: "NotSignedIn"; readonly in?: string }
 /** Nobody answered. It may have happened. Send the same request again to find out safely. */
 export type NoAnswer = { readonly tag: "NoAnswer"; readonly request: string; readonly in?: string }

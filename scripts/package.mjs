@@ -1,7 +1,7 @@
 // Install the packed library in an empty project, the way somebody else would, and use it there.
 import { strict as assert } from "node:assert"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -21,6 +21,7 @@ try {
   assert(!existsSync(join(folder, "node_modules/convex")), "it should need nothing else")
   cpSync(join(root, "examples/factory"), join(folder, "factory"), { recursive: true })
   cpSync(join(root, "scripts/package-app.ts"), join(folder, "app.ts"))
+  cpSync(join(root, "scripts/package-consumer.ts"), join(folder, "consumer.ts"))
 
   const strict = {
     strict: true,
@@ -41,10 +42,12 @@ try {
     bundler: { module: "ESNext", moduleResolution: "Bundler", allowImportingTsExtensions: true, noEmit: true },
   }
   for (const [name, options] of Object.entries(ways)) {
-    const config = { compilerOptions: { ...strict, lib: ["ES2022", "DOM"], ...options }, files: ["app.ts"] }
+    const files = name === "node" ? ["app.ts"] : ["app.ts", "consumer.ts"]
+    const config = { compilerOptions: { ...strict, lib: ["ES2022", "DOM"], ...options }, files }
     writeFileSync(join(folder, `tsconfig.${name}.json`), JSON.stringify(config))
     typeCheck(`tsconfig.${name}.json`)
   }
+  assert.doesNotMatch(readFileSync(join(folder, "types/app.d.ts"), "utf8"), /node_modules|typebound\/dist\//)
   assert.equal(run(process.execPath, ["app.ts"]).trim(), "approved, and BudgetSpent the next time")
   assert.match(run("npx", ["--no-install", "typebound", "check", "factory/factory.ts"]), /sound and matches/)
   console.log(`${packed.filename} is ${Math.round(packed.size / 1000)} kB and works in an empty project.`)

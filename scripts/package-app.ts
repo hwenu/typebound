@@ -1,5 +1,5 @@
 import { noAnswer, start, worked, type Client } from "typebound"
-import { connect } from "typebound/client"
+import { connect, remote, type Sent } from "typebound/client"
 import { memory } from "typebound/memory"
 import { factory } from "./factory/factory.ts"
 import { cost } from "./factory/run/work/cost.ts"
@@ -11,6 +11,14 @@ export const launch = { send: async () => worked({ sandbox: "box" }), look: asyn
 export const live = start(factory, { store: memory(), work: { task: { spend }, run: { cost, launch } } })
 export const sdk = connect<typeof factory>({ url: "https://factory.example.com" })
 export type Factory = Client<typeof factory>
+
+const send = remote({ url: "https://factory.example.com" })
+export const ask = (sent: Sent) => send(sent)
+export const askAsync = async (sent: Sent) => await send(sent)
+export async function failure(sent: Sent) {
+  const answer = await send(sent)
+  return answer.ok ? undefined : answer.error
+}
 
 const ada = live.as({ id: "ada", roles: ["manager"] })
 const pi = live.as({ id: "pi", roles: ["worker"] })
