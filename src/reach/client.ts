@@ -1,0 +1,79 @@
+import type { Answer } from "../run/answers.js"
+import type { Client } from "../run/client.js"
+
+export type NotSignedIn = { readonly tag: "NotSignedIn"; readonly in?: string }
+/** Nobody answered. It may have happened. Send the same request again to find out safely. */
+export type NoAnswer = { readonly tag: "NoAnswer"; readonly request: string; readonly in?: string }
+
+type Settings = {
+  readonly url: string
+  /** Sent as a bearer token. Give a function if it changes. */
+  readonly key?: string | (() => string | Promise<string>)
+  readonly headers?: Readonly<Record<string, string>>
+  /** How long each try can take, in milliseconds. */
+  readonly within?: number
+  readonly fetch?: typeof fetch
+}
+export type Sent = { name: string; id?: string | null; input?: unknown; request?: string | null; could?: boolean }
+export type Remote = (sent: Sent) => Promise<Answer>
+
+const pauses = [200, 1_000]
+
+/** Ask over the network. Tries again with the same request id, so a retry never does something twice. */
+export function remote({ url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings): Remote {
+  async function attempt({ name, id = null, input = {}, could = false }: Sent, request: string): Promise<Answer | null> {
+    const token = typeof key === "function" ? await key() : key
+    try {
+      const response = await send(`${url.replace(/\/$/, "")}/${name.replace(".", "/")}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": request, ...(token && { authorization: `Bearer ${token}` }), ...headers },
+        body: JSON.stringify({ id, input, could }),
+        signal: AbortSignal.timeout(within),
+      })
+      const answer: unknown = await response.json()
+      return isAnswer(answer) ? answer : null
+    } catch {
+      return null
+    }
+  }
+
+  return async (sent) => {
+    const request = sent.request ?? crypto.randomUUID()
+    for (const pause of [0, ...pauses]) {
+      if (pause) await new Promise((resolve) => setTimeout(resolve, pause))
+      const answer = await attempt(sent, request)
+      if (answer) return answer
+    }
+    return { ok: false, error: { tag: "NoAnswer", request } }
+  }
+}
+
+function isAnswer(raw: unknown): raw is Answer {
+  const { ok, error }: { ok?: unknown; error?: unknown } = Object(raw)
+  return ok === true || (ok === false && typeof Object(error).tag === "string")
+}
+
+/**
+ * The SDK. `connect<typeof factory>({ url, key })` has every operation, input and error typed
+ * from the plan, and pulls none of the plan's code into your bundle.
+ */
+export function connect<A>(settings: Settings): Client<A, NotSignedIn | NoAnswer>
+export function connect(settings: Settings): object {
+  const ask = remote(settings)
+  const things = (could: boolean): object =>
+    named((thing) => (could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true)))
+  return things(false)
+}
+
+/** An object that makes up its parts as they are asked for. */
+function named(make: (name: string) => unknown): object {
+  return new Proxy({}, { get: (_, name) => (typeof name === "string" && name !== "then" ? make(name) : undefined) })
+}
+
+function call(ask: Remote, name: string, could: boolean) {
+  return (...given: unknown[]) => {
+    const [id, input, options] = typeof given[0] === "string" ? given : [null, ...given]
+    const request: unknown = Reflect.get(Object(options), "request")
+    return ask({ name, id: typeof id === "string" ? id : null, input: input ?? {}, could, request: typeof request === "string" ? request : null })
+  }
+}

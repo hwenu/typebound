@@ -15,33 +15,9 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./convex": {
-      "types": "./dist/convex.d.ts",
-      "import": "./dist/convex.js"
-    },
-    "./durable": {
-      "types": "./dist/durable/index.d.ts",
-      "import": "./dist/durable/index.js"
-    },
-    "./testing": {
-      "types": "./dist/testing.d.ts",
-      "import": "./dist/testing.js"
-    },
-    "./convex/durable": {
-      "types": "./dist/convex/durable/index.d.ts",
-      "import": "./dist/convex/durable/index.js"
-    },
-    "./convex/durable/testing": {
-      "types": "./dist/convex/durable/testing.d.ts",
-      "import": "./dist/convex/durable/testing.js"
-    },
-    "./convex/durable/convex.config": {
-      "types": "./dist/convex/durable/component/convex.config.d.ts",
-      "import": "./dist/convex/durable/component/convex.config.js"
-    },
-    "./convex/durable/_generated/component.js": {
-      "types": "./dist/convex/durable/componentApi.d.ts",
-      "import": "./dist/convex/durable/componentApi.js"
+    "./memory": {
+      "types": "./dist/stores/memory.d.ts",
+      "import": "./dist/stores/memory.js"
     }
   },
   "scripts": {

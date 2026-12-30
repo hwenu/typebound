@@ -1,0 +1,110 @@
+// Every mistake below must fail to compile. scripts/mistakes.mjs checks that each one does,
+// on its own line, and that nothing else in this file fails.
+import { app, create, error, event, id, integer, machine, match, on, onEach, operation, optional, outside, person, read, record, role, start, system, text, thing, time, unique, type Asking, type Work } from "typebound"
+import { memory } from "typebound/memory"
+import { factory } from "../examples/factory/factory.ts"
+import { manager, reviewer, worker } from "../examples/factory/roles.ts"
+import { WroteIt } from "../examples/factory/run/errors.ts"
+import { RunApproved, RunOpened, RunRejected } from "../examples/factory/run/events.ts"
+import { launch } from "../examples/factory/run/outside/launch.ts"
+import { Run } from "../examples/factory/run/record.ts"
+import { run } from "../examples/factory/run/run.ts"
+import { submit } from "../examples/factory/run/operations/submit.ts"
+import { states } from "../examples/factory/run/states.ts"
+import { TaskPlanned } from "../examples/factory/task/events.ts"
+import { Task } from "../examples/factory/task/record.ts"
+import { task } from "../examples/factory/task/task.ts"
+
+declare const db: ReturnType<typeof memory>
+declare const live: ReturnType<typeof start<typeof factory>>
+const bo = live.as({ id: "bo", roles: ["reviewer"] })
+const { reject, ...withoutReject } = run.about.operations
+
+// mistake: a move that leads to a state that doesn't exist
+machine({ new: { open: "opne" }, open: {} })
+// mistake: a move with no operation
+thing(Run, { states, operations: withoutReject })
+// mistake: an operation no state allows
+thing(Run, { states, operations: { ...run.about.operations, skip: reject } })
+// mistake: an operation that belongs to another thing
+thing(Run, { states, operations: { ...run.about.operations, reject: task.cancel } })
+// mistake: an operation where a new thing should be made
+thing(Run, { states, operations: { ...run.about.operations, open: reject } })
+// mistake: an event about a field that doesn't exist
+event("X", Run, ["nope"])
+// mistake: an operation with no event
+operation(Run, { does: "x", who: reviewer })
+// mistake: an operation that says nobody may ask
+operation(Run, { does: "x", emits: RunApproved })
+// mistake: an event about something else
+operation(Run, { does: "x", who: reviewer, emits: TaskPlanned })
+// mistake: only the person named in a field that isn't a person
+operation(Run, { does: "x", who: reviewer.namedIn("cost"), emits: RunApproved })
+// mistake: setting a field the thing doesn't keep
+operation(Run, { does: "x", who: reviewer, sets: { nope: "work" }, emits: RunApproved })
+// mistake: copying input that was never asked for
+operation(Run, { does: "x", who: reviewer, sets: { why: "input" }, emits: RunApproved })
+// mistake: copying input of the wrong kind
+operation(Run, { does: "x", who: reviewer, input: { why: integer }, sets: { why: "input" }, emits: RunApproved })
+// mistake: putting a person where a number goes
+operation(Run, { does: "x", who: reviewer, sets: { cost: "actor" }, emits: RunApproved })
+// mistake: a new thing with a field left empty
+create(Run, { does: "x", who: manager, input: { task: id("task") }, sets: { task: "input", worker: "actor" }, emits: RunOpened })
+// mistake: an error whose rule leaves out a detail
+WroteIt.when(({ run }: Asking<typeof Run>) => run.cost > 1 && {})
+// mistake: a rule that looks at input the operation doesn't take
+operation(Run, { does: "x", who: reviewer, refuse: [WroteIt.when(({ input }: Asking<typeof Run, { by: string }>) => ({ worker: input.by }))], emits: RunApproved })
+// mistake: showing a field that doesn't exist
+read(Run, { does: "x", who: reviewer, shows: ["nope"] })
+// mistake: an outside call with no plan for silence
+outside(Run, { does: "x", after: RunOpened, gives: { sandbox: text }, within: 1, ifUnsure: "look", worked: run.about.operations.begin, refused: run.about.operations.fail })
+// mistake: an outside call that can't supply what the next move needs
+outside(Run, { does: "x", after: RunOpened, within: 1, ifUnsure: "look", worked: run.about.operations.begin, refused: run.about.operations.fail, noAnswer: run.about.operations.lose })
+// mistake: an event that can't say which thing to change
+on(RunRejected, task.finish)
+// mistake: an event that doesn't carry the input the next operation needs
+on(RunApproved, task.spend)
+// mistake: every run of something runs don't belong to
+onEach(RunApproved, run.about.operations.stop)
+// mistake: a thing listed under the wrong name
+app({ name: "x", things: { job: run } })
+
+// mistake: code for a gap left out
+start(factory, { store: db, work: { task: { spend: () => ({ spent: 1 }) } } })
+// mistake: code that sets a field the plan didn't give it
+const extra: Work<typeof submit> = () => ({ fingerprint: "x", cost: 0 })
+// mistake: code that sets the state by hand
+const state: Work<typeof submit> = () => ({ fingerprint: "x", state: "approved" })
+// mistake: code that goes to the network in the middle of a save
+const waits: Work<typeof submit> = async () => ({ fingerprint: "x" })
+// mistake: an outside call that can't say what happened to a lost answer
+const blind: Work<typeof launch> = { send: async () => ({ ending: "noAnswer" }) }
+// mistake: an outside call with an ending of its own
+const invented: Work<typeof launch> = { send: async () => ({ ending: "maybe" }), look: async () => ({ ending: "noAnswer" }) }
+
+const approved = await bo.run.approve("r1")
+// mistake: using the result without checking it worked
+approved.state
+// mistake: handling an error that can't happen
+if (!approved.ok && approved.error.tag === "NoFiles") throw approved
+const always = { NotAllowed: () => 0, NotFound: () => 0, WrongState: () => 0, RequestReused: () => 0, Broken: () => 0 }
+// mistake: forgetting an error
+match(approved, { ok: () => 1, ...always })
+const opened = await live.as({ id: "ada", roles: ["manager"] }).run.open({ task: "t1", worker: "pi", cost: 1 })
+// mistake: forgetting an error that comes from another thing
+match(opened, { ok: () => 1, ...always, BadInput: () => 0 })
+// mistake: leaving out input
+bo.run.submit("r1")
+// mistake: asking for something only the app itself may do
+bo.run.begin("r1", { sandbox: "x" })
+// mistake: asking for something that isn't in the plan
+bo.run.deploy("r1")
+
+// These are right, and must compile.
+match(approved, { ok: (run) => run.state, ...always, WroteIt: ({ worker }) => worker })
+match(opened, { ok: (run) => run.id, ...always, BadInput: () => 0, BudgetSpent: ({ budget, spent }) => budget - spent })
+const Person = record("member", { email: unique(text), joined: time, by: person, nick: optional(text) })
+const Joined = event("Joined", Person)
+export const join = create(Person, { does: "x", who: role("anyone"), input: { email: text }, sets: { email: "input", joined: "now", by: "actor" }, emits: Joined })
+export const kick = operation(Person, { does: "x", who: [manager, system], refuse: [error("Boss").when(({ member }: Asking<typeof Person>) => member.nick === "boss" && {})], emits: Joined })
+export const used = [extra, state, waits, blind, invented, worker, Task]

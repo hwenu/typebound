@@ -1,54 +1,37 @@
-export { fields, TypeboundError, type Schema, type ShapeDescription } from "./schema.js"
-export { event, job, permission, save } from "./effects.js"
-import { actions } from "./action.js"
-import { views } from "./view.js"
-import { writes } from "./effects.js"
-import { guards, reactions } from "./rules.js"
-import { assembler } from "./compose.js"
+// The language: what you write in a plan.
+export { app, on, onEach } from "./language/app.js"
+export { thing } from "./language/thing.js"
+export { record } from "./language/record.js"
+export { machine } from "./language/machine.js"
+export { create, fixed, operation } from "./language/operation.js"
+export { read } from "./language/read.js"
+export { error } from "./language/error.js"
+export { event } from "./language/event.js"
+export { role, system } from "./language/role.js"
+export { outside } from "./language/outside.js"
+export {
+  boolean,
+  choice,
+  described,
+  group,
+  id,
+  integer,
+  list,
+  logged,
+  number,
+  optional,
+  person,
+  text,
+  time,
+  unique,
+} from "./language/fields.js"
+export { days, hours, minutes, seconds } from "./language/time.js"
+export type { Asking, AskingNew } from "./language/record.js"
 
-type Library<R, W extends R> = {
-  action: ReturnType<typeof actions<R, W>>
-  view: ReturnType<typeof views<R, W>>
-  write: ReturnType<typeof writes<W>>
-  guard: ReturnType<typeof guards<R>>
-  when: ReturnType<typeof reactions<W>>
-  compose: ReturnType<typeof assembler<R, W>>
-}
-
-export function typebound<R, W extends R = R>(): Library<R, W> {
-  return {
-    action: actions<R, W>(),
-    view: views<R, W>(),
-    write: writes<W>(),
-    guard: guards<R>(),
-    when: reactions<W>(),
-    compose: assembler<R, W>(),
-  }
-}
-export type { Ports, Actor, Answer, Entry } from "./host.js"
-export type { Reasons } from "./compose.js"
-export { machine } from "./machine.js"
-
-// TypeScript names these when another library exports an inferred operation or host.
-// These exports add no runtime imports.
-export type { Action } from "./action.js"
-export type { View, Listing } from "./view.js"
-export type { Data } from "./schema.js"
-export type { Public } from "./compose.js"
-export type { Call, Header, Operation, Probe } from "./host.js"
-export type { Awaitable, Key, Effect, Event, Message, Write } from "./effects.js"
-export type { Guard, Reaction } from "./rules.js"
-export type { Manifest, Description } from "./manifest.js"
-export type { Attempt } from "./attempt.js"
-export type { Runtime } from "./runtime.js"
-
-export type {
-  Observation,
-  Observer,
-  Diagnostics,
-  Stage,
-  StepCounts,
-  Link as JobLink,
-  Failure as DiagnosticFailure,
-} from "./observation.js"
-export { observerStats } from "./observe.js"
+// Running it: join a plan to a database and the code it still needs.
+export { start } from "./run/start.js"
+export { match } from "./run/answers.js"
+export { noAnswer, refused, worked } from "./run/work.js"
+export type { Work } from "./run/work.js"
+export type { Client } from "./run/client.js"
+export type { Actor } from "./language/role.js"

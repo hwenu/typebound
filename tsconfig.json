@@ -9,7 +9,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
-    "types": [],
+    "types": ["node"],
     "lib": ["ES2022", "DOM"],
     "rootDir": "src",
     "outDir": "dist",
