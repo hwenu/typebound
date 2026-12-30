@@ -1,4 +1,4 @@
-import { loggedOnly, parse, type Fields } from "../language/fields.js"
+import { isRecord, loggedOnly, parse, type Fields } from "../language/fields.js"
 import type { Actor } from "../language/role.js"
 import type { Reading, Step } from "../plan/layout.js"
 import { fromTraceparent, traceId } from "../signals/signal.js"
@@ -78,7 +78,7 @@ async function operate(engine: Engine, step: Step, asked: Ask, trail: Trail, spa
   return engine.store.transaction(async (tx) => {
     const changes = draft(tx)
     const earlier = request && (await findRequest(changes, request))
-    if (earlier) return again(changes, step, earlier, request)
+    if (earlier) return again(changes, step, earlier, request, actor)
     const { plan, clock, ids, work } = engine
     const setting = { plan, draft: changes, actor, now: clock(), ids, work, trail }
     const done = await perform(setting, { step, id: asked.id ?? null, input, because: null, request }, span)
@@ -104,16 +104,57 @@ async function operate(engine: Engine, step: Step, asked: Ask, trail: Trail, spa
 }
 
 /** The same person sending the same request again gets the answer to the first one. */
-async function again(changes: Draft, step: Step, earlier: Row, request: Request): Promise<Ended> {
+async function again(changes: Draft, step: Step, earlier: Row, request: Request, actor: Actor): Promise<Ended> {
   if (earlier["terms"] !== request.terms) return failed({ tag: "RequestReused" })
   const { operation, thing } = step
   const id = String(earlier["subject"])
-  const now = await changes.get(thing, id)
-  const row = { ...now, id, state: earlier["to"] }
+  const now = operation.creates ? null : await changes.get(thing, id)
+  if (!operation.creates) {
+    const missing = { tag: "NotFound", thing, id }
+    if (!now || now["scope"] !== (actor.scope ?? "")) return failed(missing)
+    if (!isTheirs(operation.who, actor, false, now)) return failed(missing, { because: "not theirs" })
+  }
+  const fields =
+    now && now["version"] === earlier["version"] ? now : await shownAt(changes, earlier, operation.shows)
+  const row = { ...fields, id, state: earlier["to"] }
   return {
     value: { ok: true, ...visible(operation.record, row, [...operation.shows]) },
     result: { outcome: "done", id, from: String(earlier["from"]), to: String(earlier["to"]), repeat: true },
   }
+}
+
+/** An operation can show fields it didn't set. Find their last change at or before this request. */
+async function shownAt(changes: Draft, earlier: Row, shows: readonly string[]) {
+  const missing = new Set(shows)
+  const fields: Record<string, unknown> = {}
+  function take({ changed, because }: Row) {
+    // A late outside answer is recorded in history but never applied to the thing.
+    if (because === "it moved on first" || !isRecord(changed)) return
+    for (const field of missing)
+      if (Object.hasOwn(changed, field)) {
+        fields[field] = changed[field]
+        missing.delete(field)
+      }
+  }
+
+  take(earlier)
+  const { scope, thing, subject } = earlier
+  let version = Number(earlier["version"]) - 1
+  while (missing.size && version > 0) {
+    const entries = await changes.find(historyTable, {
+      match: { scope, thing, subject },
+      until: ["version", version],
+      order: ["version", "newest"],
+      limit: 100,
+    })
+    if (!entries.length) break
+    for (const entry of entries) {
+      take(entry)
+      if (!missing.size) return fields
+      version = Number(entry["version"]) - 1
+    }
+  }
+  return fields
 }
 
 async function findRequest(changes: Draft, { key }: Request) {
