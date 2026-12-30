@@ -44,7 +44,7 @@ Changes nothing. Look at one task. Only a manager. Shows `title`, `budget` and `
 
 ## run
 
-Keeps `task` (the id of a task), `worker` (a person's id), `cost` (a whole number, in telemetry), `sandbox` (text, can be empty), `files` (a list, each text, can be empty), `fingerprint` (text, can be empty), `reviewer` (a person's id, can be empty) and `why` (text, can be empty).
+Keeps `task` (the id of a task), `worker` (a person's id), `cost` (a whole number, in telemetry), `sandbox` (text, can be empty), `files` (a list, each text, can be empty), `reviewer` (a person's id, can be empty) and `why` (text, can be empty).
 
 ```mermaid
 stateDiagram-v2
@@ -86,7 +86,7 @@ starting → lost. The sandbox never answered. Nothing is sent twice. Only the a
 
 ### run.submit
 
-working → checking. Hand in the finished files. Only the worker named in `worker`. Asks for `files` (a list, each text). Says no with **NoFiles** when `nothingToCheck` [10c94508]. Sets `files` from the input and `fingerprint` **by code**. Then **RunSubmitted**.
+working → checking. Hand in the finished files. Only the worker named in `worker`. Asks for `files` (a list, each text). Says no with **NoFiles** when `nothingToCheck` [10c94508]. Sets `files` from the input. Then **RunSubmitted**.
 
 ### run.pause
 

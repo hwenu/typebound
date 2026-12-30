@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { registerHooks } from "node:module"
 import { dirname, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { App } from "./language/app.js"
@@ -23,7 +24,8 @@ async function main([command, file, name]: string[]): Promise<number> {
 
 async function run(command: string, file: string, name: string | undefined): Promise<Printed> {
   if (!existsSync(file)) return { code: 2, text: `There is no file at ${file}.` }
-  const app = await appIn(file)
+  const app = await appIn(file).catch((error: unknown) => String(error))
+  if (typeof app === "string") return { code: 2, text: `Couldn't load ${relative(process.cwd(), file)}. ${app}` }
   if (!app) return { code: 2, text: `${relative(process.cwd(), file)} doesn't export an app().` }
   const approved = join(dirname(file), "PLAN.md")
   switch (command) {
@@ -43,8 +45,25 @@ async function run(command: string, file: string, name: string | undefined): Pro
 }
 
 async function appIn(file: string): Promise<App | undefined> {
+  registerHooks({ resolve: findSource })
   const exported: object = await import(pathToFileURL(file).href)
   return Object.values(exported).find(isApp)
+}
+
+type Resolve = NonNullable<Parameters<typeof registerHooks>[0]["resolve"]>
+
+/** Projects with a bundler leave out the ending, or write .js for a .ts file. Node needs the real name. */
+function findSource(...[wanted, context, next]: Parameters<Resolve>): ReturnType<Resolve> {
+  const names = wanted.startsWith(".") ? [wanted, `${wanted}.ts`, wanted.replace(/\.js$/, ".ts"), `${wanted}/index.ts`] : [wanted]
+  let first: unknown
+  for (const name of names) {
+    try {
+      return next(name, context)
+    } catch (error) {
+      first ??= error
+    }
+  }
+  throw first
 }
 
 function isApp(raw: unknown): raw is App {

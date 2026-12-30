@@ -137,17 +137,17 @@ test("code that breaks, or gives back the wrong thing, saves nothing and says on
     () => {
       throw new Error("card 4242 4242 4242 4242")
     },
-    () => ({ fingerprint: 7 }),
-    async () => ({ fingerprint: "x" }),
+    () => ({ spent: "lots" }),
+    async () => ({ spent: 1 }),
   ]
-  for (const submit of breaks) {
-    const w = world({ work: { submit: submit as never } })
-    const { run } = await busy(w)
-    const error = refusal(await w.pi.run.submit(run, { files: ["a"] }))
+  for (const spend of breaks) {
+    const w = world({ spend: spend as never })
+    const task = good(await w.ada.task.plan({ title: "Add search", budget: 500 })).id
+    const error = refusal(await w.ada.run.open({ task, worker: "pi", cost: 200 }))
     const event = w.signals.events.at(-1)
     assert.deepEqual(error, { tag: "Broken", trace: event?.trace })
     assert.equal(event?.group, "bug")
-    assert.equal(good(await w.pi.run.mine()).found[0]?.state, "working")
+    assert.equal(w.db.rows("run").length, 0)
     assert.equal(JSON.stringify([w.signals.events, w.signals.spans]).includes("4242"), false)
     assert.equal(w.broken.length, 1)
   }

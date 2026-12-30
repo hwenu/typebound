@@ -4,7 +4,6 @@ import { collect, metrics } from "typebound/signals"
 import { factory } from "../../examples/factory/factory.ts"
 import { cost } from "../../examples/factory/run/work/cost.ts"
 import { launch } from "../../examples/factory/run/work/launch.ts"
-import { submit } from "../../examples/factory/run/work/submit.ts"
 import { spend } from "../../examples/factory/task/work/spend.ts"
 
 type Store = Parameters<typeof start<typeof factory>>[1]["store"]
@@ -46,7 +45,7 @@ export function sandboxes() {
 }
 
 /** The whole factory, running on a pretend database with a clock you can move. */
-export function world(options: { store?: Store; work?: Partial<Work["run"]> } = {}) {
+export function world(options: { store?: Store; launch?: Work["run"]["launch"]; spend?: Work["task"]["spend"] } = {}) {
   const boxes = sandboxes()
   const time = { now: Date.UTC(2027, 0, 4, 9) }
   const signals = collect()
@@ -55,7 +54,7 @@ export function world(options: { store?: Store; work?: Partial<Work["run"]> } = 
   const db = memory()
   const live = start(factory, {
     store: options.store ?? db,
-    work: { task: { spend }, run: { submit, cost, launch: launch(boxes), ...options.work } },
+    work: { task: { spend: options.spend ?? spend }, run: { cost, launch: options.launch ?? launch(boxes) } },
     telemetry: [signals, numbers],
     clock: () => time.now,
     onBroken: (error, about) => broken.push(`${about}: ${error instanceof Error ? error.message : String(error)}`),

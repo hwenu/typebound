@@ -87,7 +87,7 @@ test("a worker that goes quiet after sending doesn't cause a second send", async
       return worked({ sandbox: "box-9" })
     },
   }
-  const w = world({ work: { launch } })
+  const w = world({ launch })
   const { run } = await opened(w)
   const slow = w.live.tick()
   await new Promise((resolve) => setTimeout(resolve, 10))
@@ -128,7 +128,7 @@ test("an answer that comes too late moves nothing, but is still written down", a
 })
 
 test("an answer the plan doesn't describe counts as no answer, and is reported as a bug", async () => {
-  const w = world({ work: { launch: { send: async () => worked({ sandbox: 7 }) as never, look: async () => noAnswer() } } })
+  const w = world({ launch: { send: async () => worked({ sandbox: 7 }) as never, look: async () => noAnswer() } })
   const { run } = await opened(w)
   await w.live.tick()
   assert.equal(await stateOf(w, run), "starting")

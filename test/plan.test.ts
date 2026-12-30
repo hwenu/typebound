@@ -9,9 +9,9 @@ import { brief, checklist, gaps, problems, readback, untested } from "typebound/
 import { factory } from "../examples/factory/factory.ts"
 import { busy, good, people, world } from "./support/world.ts"
 
-test("the factory has nothing wrong with it, and needs exactly four pieces of code", () => {
+test("the factory has nothing wrong with it, and needs exactly three pieces of code", () => {
   assert.deepEqual(problems(factory), [])
-  assert.deepEqual(gaps(factory).map(({ name, functions }) => [name, ...functions]), [["task.spend"], ["run.submit"], ["run.cost"], ["run.launch", "send", "look"]])
+  assert.deepEqual(gaps(factory).map(({ name, functions }) => [name, ...functions]), [["task.spend"], ["run.cost"], ["run.launch", "send", "look"]])
 })
 
 test("the approved plan is the plan", () => {
@@ -19,11 +19,11 @@ test("the approved plan is the plan", () => {
 })
 
 test("a brief gives one agent what it needs for one piece", () => {
-  const words = brief(factory, "run.submit")
-  assert.match(words, /Put this in `run\/work\/submit\.ts`/)
-  assert.match(words, /Work out `fingerprint`/)
-  assert.match(words, /Already checked before your code runs: NoFiles/)
-  assert.match(brief(factory, "run.fly"), /no gap called run\.fly.*task\.spend, run\.submit, run\.cost and run\.launch/)
+  const words = brief(factory, "task.spend")
+  assert.match(words, /Put this in `task\/work\/spend\.ts`/)
+  assert.match(words, /Work out `spent`/)
+  assert.match(words, /Already checked before your code runs: BudgetSpent/)
+  assert.match(brief(factory, "run.fly"), /no gap called run\.fly.*task\.spend, run\.cost and run\.launch/)
 })
 
 const someone = role("someone")
@@ -64,7 +64,7 @@ test("everything TypeScript can't see is caught before the app starts", () => {
 test("an app with problems, or with code missing, doesn't start", () => {
   const { work } = world().live.engine
   const { run, ...rest } = work
-  assert.throws(() => start(factory, { store: memory(), work: rest as never }), /run\.submit still needs its code[\s\S]*run\.launch still needs its code to look/)
+  assert.throws(() => start(factory, { store: memory(), work: rest as never }), /run\.cost still needs its code[\s\S]*run\.launch still needs its code to look/)
   assert.throws(() => start(factory, { store: memory(), work: { ...work, run: { ...run, approve: () => ({}) } } as never }), /code for run\.approve, but the plan has no gap there/)
   assert.throws(() => start({ ...factory, undecided: ["Who pays?"] }, { store: memory(), work: work as never }), { name: "PlanProblem" })
 })
@@ -158,7 +158,7 @@ test("the typebound command holds an agent to the approved plan", () => {
     return { status, said: stdout + stderr }
   }
   assert.equal(typebound("check", file).status, 0)
-  assert.equal(typebound("gaps", file).said.split("\n").length, 5)
+  assert.equal(typebound("gaps", file).said.split("\n").length, 4)
 
   // An agent quietly lets people approve their own work.
   const rules = join(folder, "run/rules.ts")
@@ -174,6 +174,13 @@ test("the typebound command holds an agent to the approved plan", () => {
   assert.match(typebound("check", file).said, /nobody has approved it/)
   writeFileSync(file, readFileSync(file, "utf8").replace("when: [", 'undecided: ["Who pays for a lost run?"],\n  when: ['))
   assert.match(typebound("approve", file).said, /Undecided: Who pays for a lost run\?/)
+
+  // A project with a bundler doesn't write file endings.
+  writeFileSync(file, readFileSync(file, "utf8").replace("Who pays for a lost run?", "Who?").replaceAll(/(from "\..*)\.ts"/g, '$1"'))
+  assert.match(typebound("read", file).said, /Undecided: Who\?/)
+  writeFileSync(file, 'import "./gone.ts"')
+  assert.match(typebound("read", file).said, /Couldn't load.*gone\.ts/)
+  assert.equal(typebound("read", rules).status, 2)
   assert.equal(typebound("check", "nowhere.ts").status, 2)
   assert.equal(typebound("fly", file).status, 2)
 })

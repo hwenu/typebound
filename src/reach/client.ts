@@ -55,11 +55,12 @@ function isAnswer(raw: unknown): raw is Answer {
 
 /**
  * The SDK. `connect<typeof factory>({ url, key })` has every operation, input and error typed
- * from the plan, and pulls none of the plan's code into your bundle.
+ * from the plan, and pulls none of the plan's code into your bundle. Give it a function instead
+ * of a url to send requests your own way.
  */
-export function connect<A>(settings: Settings): Client<A, NotSignedIn | NoAnswer>
-export function connect(settings: Settings): object {
-  const ask = remote(settings)
+export function connect<A>(settings: Settings | Remote): Client<A, NotSignedIn | NoAnswer>
+export function connect(settings: Settings | Remote): object {
+  const ask = typeof settings === "function" ? settings : remote(settings)
   const things = (could: boolean): object =>
     named((thing) => (could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true)))
   return things(false)

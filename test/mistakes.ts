@@ -9,7 +9,7 @@ import { RunApproved, RunOpened, RunRejected } from "../examples/factory/run/eve
 import { launch } from "../examples/factory/run/outside/launch.ts"
 import { Run } from "../examples/factory/run/record.ts"
 import { run } from "../examples/factory/run/run.ts"
-import { submit } from "../examples/factory/run/operations/submit.ts"
+import { spend } from "../examples/factory/task/operations/spend.ts"
 import { states } from "../examples/factory/run/states.ts"
 import { TaskPlanned } from "../examples/factory/task/events.ts"
 import { Task } from "../examples/factory/task/record.ts"
@@ -72,11 +72,11 @@ app({ name: "x", things: { job: run } })
 // mistake: code for a gap left out
 start(factory, { store: db, work: { task: { spend: () => ({ spent: 1 }) } } })
 // mistake: code that sets a field the plan didn't give it
-const extra: Work<typeof submit> = () => ({ fingerprint: "x", cost: 0 })
+const extra: Work<typeof spend> = () => ({ spent: 1, budget: 0 })
 // mistake: code that sets the state by hand
-const state: Work<typeof submit> = () => ({ fingerprint: "x", state: "approved" })
+const state: Work<typeof spend> = () => ({ spent: 1, state: "done" })
 // mistake: code that goes to the network in the middle of a save
-const waits: Work<typeof submit> = async () => ({ fingerprint: "x" })
+const waits: Work<typeof spend> = async () => ({ spent: 1 })
 // mistake: an outside call that can't say what happened to a lost answer
 const blind: Work<typeof launch> = { send: async () => ({ ending: "noAnswer" }) }
 // mistake: an outside call with an ending of its own

@@ -27,7 +27,7 @@ export type Job = {
   readonly trace: string
   readonly parent: string | null
 }
-export type Taken = { readonly found: false } | { readonly found: true; readonly job: Job | null }
+export type Taken = { readonly found: boolean; readonly job?: Job; readonly deadline?: Row }
 
 /** Do everything that is due: outside calls and deadlines. Gives back how many it dealt with. */
 export async function doDue(engine: Engine): Promise<number> {
@@ -36,41 +36,37 @@ export async function doDue(engine: Engine): Promise<number> {
     const taken = await take(engine)
     if (!taken.found) return count
     if (taken.job) await finish(engine, taken.job, await makeCall(engine, taken.job))
+    if (taken.deadline) await timeUp(engine, taken.deadline)
     count += 1
   }
 }
 
-/** Take the next thing that is due. A deadline is dealt with on the spot. A call is handed back to be made. */
-export async function take(engine: Engine): Promise<Taken> {
-  const now = engine.clock()
-  const due = await engine.store.transaction(async (tx) => {
+/** Take the next thing that is due, for the caller to deal with. Something nobody wants any more is just dropped. */
+export function take({ store, clock, plan }: Pick<Engine, "store" | "clock" | "plan">): Promise<Taken> {
+  const now = clock()
+  return store.transaction(async (tx) => {
     const [row] = await tx.find(laterTable, { match: {}, until: ["at", now], order: ["at", "oldest"], limit: 1 })
-    if (!row) return null
-    if (row["kind"] === "deadline") {
-      // Put it back a little later first. If making the move breaks, it is tried again, not lost.
-      await tx.put(laterTable, { ...row, at: now + minute })
-      return { row, job: null }
-    }
-    return { row, job: await reserve(engine, tx, row, now) }
+    if (!row) return { found: false }
+    if (row["kind"] !== "deadline") return { found: true, ...(await reserve(plan, tx, row, now)) }
+    // Put it back a little later first. If making the move breaks, it is tried again, not lost.
+    await tx.put(laterTable, { ...row, at: now + minute })
+    return { found: true, deadline: row }
   })
-  if (!due) return { found: false }
-  if (due.row["kind"] === "deadline") await timeUp(engine, due.row)
-  return { found: true, job: due.job }
 }
 
 /** Mark the call as taken before making it. If this worker dies, the next one knows it may have been sent. */
-async function reserve({ plan }: Engine, tx: Transaction, row: Row, now: number): Promise<Job | null> {
+async function reserve(plan: Engine["plan"], tx: Transaction, row: Row, now: number): Promise<{ job?: Job }> {
   const call = plan.calls.get(String(row["name"]))
   const subject = await tx.get(String(row["thing"]), String(row["subject"]))
   const tries = Number(row["tries"])
   const stillWanted = call && subject && call.worked.arrows.has(String(subject["state"]))
   if (!call || !subject || (tries === 0 && !stillWanted)) {
     await tx.remove(laterTable, row.id)
-    return null
+    return {}
   }
   const { within, ifUnsure, sends, record } = call.outside
   await tx.put(laterTable, { ...row, tries: tries + 1, at: now + within + grace })
-  return {
+  const job: Job = {
     id: row.id,
     name: call.name,
     how: tries > 0 && ifUnsure === "look" ? "look" : "send",
@@ -81,6 +77,7 @@ async function reserve({ plan }: Engine, tx: Transaction, row: Row, now: number)
     trace: String(row["trace"]),
     parent: typeof row["parent"] === "string" ? row["parent"] : null,
   }
+  return { job }
 }
 
 export type Made = { readonly ending: Ending; readonly span: string; readonly bug?: unknown }
@@ -221,7 +218,7 @@ function caused(step: Step, done: Moved | Refused): Partial<Result> {
 }
 
 /** A thing has been in one state too long. If it has moved on since, there is nothing to do. */
-async function timeUp(engine: Engine, row: Row): Promise<void> {
+export async function timeUp(engine: Engine, row: Row): Promise<void> {
   const step = engine.plan.steps.get(String(row["name"]))
   const id = String(row["subject"])
   const thing = String(row["thing"])

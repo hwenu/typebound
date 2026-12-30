@@ -46,6 +46,10 @@
     "./plan": {
       "types": "./dist/plan/index.d.ts",
       "import": "./dist/plan/index.js"
+    },
+    "./convex": {
+      "types": "./dist/convex/index.d.ts",
+      "import": "./dist/convex/index.js"
     }
   },
   "scripts": {
@@ -68,6 +72,7 @@
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "24.10.4",
     "convex": "1.52.0",
+    "convex-test": "0.0.76",
     "prettier": "3.10.3",
     "typescript": "6.0.3"
   },

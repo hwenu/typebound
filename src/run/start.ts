@@ -67,13 +67,9 @@ export class PlanProblem extends Error {
 
 /** Bring a plan to life: the plan, a database, and the code the plan said it still needed. */
 export function start<const A extends App>(app: A, config: Config<A>): Live<A>
-export function start(app: App, config: Settings & { readonly work?: HandWritten }): object {
-  const { store, telemetry = [], clock = Date.now, ids = () => crypto.randomUUID(), work = {} } = config
-  const onBroken = config.onBroken ?? ((error, about) => console.error(`${about} broke:`, error))
-  const plan = layout(app)
-  const found = [...problems(app), ...workProblems(app, work)]
-  if (found.length) throw new PlanProblem(app.name, found)
-  const engine = { plan, store, work, sinks: telemetry, clock, ids, onBroken, attempts: new Map<string, number>() }
+export function start(app: App, config: Loose): object {
+  const engine = engineFor(app, config)
+  const { store, plan, onBroken } = engine
 
   function keepGoing(every = 1_000) {
     let going = true
@@ -110,6 +106,17 @@ export function start(app: App, config: Settings & { readonly work?: HandWritten
     history,
     engine,
   }
+}
+
+type Loose = Settings & { readonly work?: HandWritten }
+
+/** Check the plan and everything it needs, before anything can run. */
+export function engineFor(app: App, config: Loose): Engine {
+  const { store, telemetry = [], clock = Date.now, ids = () => crypto.randomUUID(), work = {} } = config
+  const onBroken = config.onBroken ?? ((error, about) => console.error(`${about} broke:`, error))
+  const found = [...problems(app), ...workProblems(app, work)]
+  if (found.length) throw new PlanProblem(app.name, found)
+  return { plan: layout(app), store, work, sinks: telemetry, clock, ids, onBroken, attempts: new Map() }
 }
 
 function entry(row: Row): Entry {

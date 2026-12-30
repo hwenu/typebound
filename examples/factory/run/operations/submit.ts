@@ -10,6 +10,6 @@ export const submit = operation(Run, {
   who: worker.namedIn("worker"),
   input: { files: list(text) },
   refuse: [NoFiles.when(nothingToCheck)],
-  sets: { files: "input", fingerprint: "work" },
+  sets: { files: "input" },
   emits: RunSubmitted,
 })
