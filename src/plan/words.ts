@@ -54,13 +54,15 @@ export function setWords(sets: { readonly [field: string]: Source }): string {
   return words.length ? `Sets ${listed(words)}.` : ""
 }
 
+const quotedOrSpace = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\s+/g
+
 /**
- * A short mark for a rule's code. Rules decide things, so changing one changes the plan,
- * even though a plan can only show a rule's name.
+ * A short mark for a piece of code. Rules decide things, so changing one changes the plan,
+ * even though a plan can only show a rule's name. Laying the code out differently changes nothing.
  */
 export function mark(code: unknown): string {
   let [high, low] = [0xdeadbeef, 0x41c6ce57]
-  for (const letter of String(code).replace(/\s+/g, "")) {
+  for (const letter of String(code).replace(quotedOrSpace, (_, quoted?: string) => quoted ?? "")) {
     const value = letter.charCodeAt(0)
     high = Math.imul(high ^ value, 2654435761)
     low = Math.imul(low ^ value, 1597334677)

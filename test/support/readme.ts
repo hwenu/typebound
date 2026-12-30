@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
 import { dirname, join } from "node:path"
 
 type Block = { readonly language: string; readonly code: string; readonly note: string; readonly line: number }
@@ -31,4 +33,34 @@ export function writeFiles(blocks: readonly Block[], folder: string) {
     writeFileSync(join(folder, file), code)
   }
   return files
+}
+
+/** Start a page's own server.ts, on a port nobody else has, for as long as `use` takes. */
+export async function serving(folder: string, use: (url: string) => Promise<void>) {
+  const port = await freePort()
+  const file = join(folder, "server.ts")
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll("3000", String(port)))
+  const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "server.ts"], { cwd: folder })
+  try {
+    const url = await new Promise<string>((resolve, reject) => {
+      let said = ""
+      server.stderr.on("data", (words) => (said += words))
+      server.stdout.on("data", (words) => {
+        const [found] = /http:\/\/localhost:\d+/.exec(String(words)) ?? []
+        if (found) resolve(found)
+      })
+      server.once("exit", () => reject(new Error(`server.ts stopped by itself. ${said}`)))
+    })
+    await use(url)
+  } finally {
+    server.kill()
+  }
+}
+
+async function freePort(): Promise<number> {
+  const probe = createServer()
+  await new Promise<void>((resolve) => probe.listen(0, resolve))
+  const address = probe.address()
+  await new Promise((resolve) => probe.close(resolve))
+  return typeof address === "object" && address ? address.port : 0
 }

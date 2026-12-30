@@ -499,8 +499,10 @@ All of this comes from `factory.ts`. There is nothing to generate or keep in ste
 
 ```ts
 // server.ts
+import { createServer } from "node:http"
 import { start } from "typebound"
 import { http } from "typebound/http"
+import { listener } from "typebound/node"
 import { sqlite } from "typebound/sqlite"
 import { factory } from "./factory.ts"
 import { personFor } from "./sign-in.ts"
@@ -508,9 +510,12 @@ import { spend } from "./task/work/spend.ts"
 
 const live = start(factory, { store: sqlite(factory, "factory.db"), work: { task: { spend } } })
 
-/** Takes a Request and gives back a Response, so it fits Hono, Next, Bun, Deno, Workers and Convex. */
-export const handler = http(live, { who: (request) => personFor(request.headers.get("authorization")) })
+const handle = http(live, { who: (request) => personFor(request.headers.get("authorization")) })
+
+createServer(listener(handle)).listen(3000, () => console.log("Ready on http://localhost:3000"))
 ```
+
+Start it with `node server.ts`. `handle` takes a `Request` and gives back a `Response`, so Hono, Next, Bun, Deno, Workers and Convex can use it without the last line.
 
 ```ts
 // sdk.ts
@@ -533,8 +538,8 @@ For other languages, `openapi(factory)` describes the same API.
 import type { Actor } from "typebound"
 
 const people: Record<string, Actor> = {
-  "Bearer ada's key": { id: "ada", roles: ["manager"] },
-  "Bearer pi's key": { id: "pi", roles: ["worker"] },
+  "Bearer ada-key": { id: "ada", roles: ["manager"] },
+  "Bearer pi-key": { id: "pi", roles: ["worker"] },
 }
 
 export const personFor = (key: string | null): Actor | null => people[key ?? ""] ?? null
@@ -547,11 +552,9 @@ export const personFor = (key: string | null): Actor | null => people[key ?? ""]
 ```ts
 // cli.ts
 import { commandLine } from "typebound/cli"
-import { remote } from "typebound/client"
 import { factory } from "./factory.ts"
 
-const { FACTORY_URL: url = "", FACTORY_KEY: key = "" } = process.env
-const command = commandLine(factory, remote({ url, key }))
+const command = commandLine(factory, process.env)
 const { code, text } = await command(process.argv.slice(2))
 console.log(text)
 process.exitCode = code
@@ -568,6 +571,8 @@ factory <thing> <operation> [id] [--field value]
   run reject <id>   Send it back to be done again.
   task show <id>    Look at one task.
   run queue         The runs waiting to be checked.
+
+FACTORY_URL says where the app is, and FACTORY_KEY says who you are.
 ```
 
 ```console
@@ -583,6 +588,19 @@ Give a task to a worker, with the money this try may use.
   --request    an id of your own, so sending it twice does it once
 
 It can say no with BudgetSpent.
+```
+
+With the server from above running:
+
+<!-- with: server.ts -->
+```console
+$ export FACTORY_URL=http://localhost:3000 FACTORY_KEY=ada-key
+$ node cli.ts task plan --title "Add search" --budget 500
+{
+  "ok": true,
+  "id": "…",
+  "state": "open"
+}
 ```
 
 ### Tools for agents, limited by role
@@ -605,7 +623,7 @@ reviewer [ 'run_approve', 'run_reject', 'run_queue' ]
 manager []
 ```
 
-A worker never sees `run_approve`. If it tries anyway, it's refused like anybody else, because the role is checked again on every call. A manager gets nothing, because the plan didn't say an agent may be one.
+A worker never sees `run_approve`. If it tries anyway, it's refused and recorded like anybody else, because the role is checked again on every call. A manager gets nothing, because the plan didn't say an agent may be one.
 
 `mcp(live, { who })` serves these as an MCP server. An agent connects with a key, and your server decides which role that key has. The agent can't claim another one.
 
@@ -775,7 +793,11 @@ Put this in `task/work/spend.ts`:
 - Don't add logging, metrics or checks on who is asking. They already happen.
 ```
 
-An agent that changes the plan to make its job easier shows up in step 5, down to the code inside a rule. The `[0acedb04]` after a rule's name is a fingerprint of that code. An agent could still run `approve` itself, so make changes to `PLAN.md` need your review, with a `CODEOWNERS` file for example.
+An agent that changes the plan to make its job easier shows up in step 5. `PLAN.md` ends with a fingerprint of every file the plan is made of, so that includes changes the words can't show, such as a limit that a rule imports from another file.
+
+- **Keep `start` and everything in `work/` out of `factory.ts`.** Otherwise writing that code counts as changing the plan.
+- **Installed packages aren't covered.** Your lockfile holds those.
+- **An agent could still run `approve` itself.** Make changes to `PLAN.md` need your review, with a `CODEOWNERS` file for example.
 
 These are some of the mistakes that don't compile. The test suite makes [each of them](test/mistakes.ts) and checks that TypeScript refuses it:
 

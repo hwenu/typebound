@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { registerHooks } from "node:module"
-import { dirname, join, relative, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { dirname, join, relative, resolve, sep } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import type { App } from "./language/app.js"
+import { approval, changedSince } from "./plan/approval.js"
 import { brief, gaps, problems, readback } from "./plan/index.js"
 
 const usage = `typebound check <app file>          Is the plan sound, and still the one that was approved?
@@ -13,6 +14,9 @@ typebound gaps <app file>           List the code the plan still needs.
 typebound brief <app file> <name>   Print what one agent needs to write one piece.`
 
 type Printed = { code: number; text: string }
+
+/** The project's own files that the plan is made of. Installed packages have your lockfile. */
+const loaded = new Set<string>()
 
 process.exitCode = await main(process.argv.slice(2))
 
@@ -45,7 +49,7 @@ async function run(command: string, file: string, name: string | undefined): Pro
             .join("\n") || "The plan needs no code.",
       }
     case "brief":
-      return { code: 0, text: brief(app, name ?? "") }
+      return { code: gaps(app).some((gap) => gap.name === name) ? 0 : 2, text: brief(app, name ?? "") }
     default:
       return { code: 2, text: usage }
   }
@@ -67,12 +71,19 @@ function findSource(...[wanted, context, next]: Parameters<Resolve>): ReturnType
   let first: unknown
   for (const name of names) {
     try {
-      return next(name, context)
+      const found = next(name, context)
+      if (isProjectFile(found.url)) loaded.add(fileURLToPath(found.url))
+      return found
     } catch (error) {
       first ??= error
     }
   }
   throw first
+}
+
+function isProjectFile(url: string) {
+  const library = pathToFileURL(import.meta.dirname + sep).href
+  return url.startsWith("file:") && !url.includes("/node_modules/") && !url.startsWith(library)
 }
 
 function isApp(raw: unknown): raw is App {
@@ -90,22 +101,23 @@ function check(app: App, approved: string): Printed {
   const shown = relative(process.cwd(), approved)
   if (!existsSync(approved))
     return { code: 1, text: `The plan is sound, but nobody has approved it. Read it, then run typebound approve.` }
-  const [before, after] = [readFileSync(approved, "utf8").split("\n"), readback(app).split("\n")]
-  const changes = [
-    ...before.filter((line) => !after.includes(line)).map((line) => `- ${line}`),
-    ...after.filter((line) => !before.includes(line)).map((line) => `+ ${line}`),
-  ]
-  if (before.join("\n") === after.join("\n"))
-    return { code: 0, text: `The plan for ${app.name} is sound and matches ${shown}.` }
-  return {
-    code: 1,
-    text: `The plan changed since it was approved in ${shown}:\n${changes.join("\n") || "The order changed."}`,
-  }
+  const changes = changedSince(readFileSync(approved, "utf8"), asApproved(app, approved))
+  return changes
+    ? { code: 1, text: `The plan changed since it was approved in ${shown}.\n\n${changes}` }
+    : { code: 0, text: `The plan for ${app.name} is sound and matches ${shown}.` }
 }
 
 function approve(app: App, approved: string): Printed {
   const wrong = problems(app)
   if (wrong.length) return { code: 1, text: `Fix these first:\n${wrong.map((one) => `  - ${one}`).join("\n")}` }
-  writeFileSync(approved, readback(app))
+  writeFileSync(approved, asApproved(app, approved))
   return { code: 0, text: `Saved the plan to ${relative(process.cwd(), approved)}.` }
+}
+
+function asApproved(app: App, approved: string): string {
+  const sources = [...loaded].map((file) => ({
+    path: relative(dirname(approved), file).replaceAll(sep, "/"),
+    code: readFileSync(file, "utf8"),
+  }))
+  return approval(readback(app), sources)
 }

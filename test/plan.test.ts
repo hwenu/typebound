@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { after, test } from "node:test"
 import {
   app,
@@ -26,6 +26,7 @@ import {
 } from "typebound"
 import { memory } from "typebound/memory"
 import { brief, checklist, gaps, problems, readback, untested } from "typebound/plan"
+import { approval } from "../dist/plan/approval.js"
 import { factory } from "../examples/factory/factory.ts"
 import { busy, good, people, world } from "./support/world.ts"
 
@@ -38,7 +39,8 @@ test("the factory has nothing wrong with it, and needs exactly three pieces of c
 })
 
 test("the approved plan is the plan", () => {
-  assert.equal(readFileSync("examples/factory/PLAN.md", "utf8"), readback(factory))
+  assert.ok(readFileSync("examples/factory/PLAN.md", "utf8").startsWith(readback(factory)))
+  assert.equal(typebound("check", "examples/factory/factory.ts").status, 0)
 })
 
 test("a brief gives one agent what it needs for one piece", () => {
@@ -259,19 +261,86 @@ test("the checklist knows every case, and which ones were never tried", async ()
   )
 })
 
-// Inside the repository, so the copy can still import typebound.
-const folder = mkdtempSync(join(import.meta.dirname, "copy-"))
-after(() => rmSync(folder, { recursive: true, force: true }))
+function typebound(...words: string[]) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", "dist/bin.js", ...words], {
+    encoding: "utf8",
+  })
+  return { status, said: stdout + stderr }
+}
+
+/** A copy of the example to spoil. It's inside the repository, so it can still import typebound. */
+function copyOfFactory() {
+  const folder = mkdtempSync(join(import.meta.dirname, "copy-"))
+  after(() => rmSync(folder, { recursive: true, force: true }))
+  cpSync("examples/factory", folder, { recursive: true })
+  const write = (path: string, code: string) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true })
+    writeFileSync(join(folder, path), code)
+  }
+  const edit = (path: string, from: string, to: string) => {
+    const code = readFileSync(join(folder, path), "utf8")
+    assert.ok(code.includes(from), `${path} doesn't say ${from}`)
+    write(path, code.replace(from, to))
+  }
+  return { folder, file: join(folder, "factory.ts"), write, edit }
+}
+
+test("a change to anything a rule uses has to be approved again", () => {
+  const { file, write, edit } = copyOfFactory()
+  const rule = "> task.budget &&"
+  const approve = () => assert.equal(typebound("approve", file).status, 0)
+  const caught = (path: string) => {
+    const { status, said } = typebound("check", file)
+    assert.equal(status, 1, said)
+    assert.match(said, /It reads the same, but the code behind it is different in:/)
+    assert.ok(said.includes(`\n  ${path}`), said)
+  }
+
+  // A function beside the rule.
+  edit("task/rules.ts", rule, "> most(task.budget) &&")
+  edit("task/rules.ts", "export const", "const most = (budget: number) => budget\n\nexport const")
+  approve()
+  edit("task/rules.ts", "=> budget\n", "=> budget * 100\n")
+  caught("task/rules.ts")
+
+  // A number from a file of its own, two imports away.
+  write("limits/spare.ts", "export const spare = 1\n")
+  write("limits/index.ts", 'export { spare } from "./spare.ts"\n')
+  edit("task/rules.ts", "import", 'import { spare } from "../limits/index.ts"\nimport')
+  edit("task/rules.ts", "=> budget * 100\n", "=> budget * spare\n")
+  approve()
+  write("limits/spare.ts", "export const spare = 100\n")
+  caught("limits/spare.ts")
+  write("limits/spare.ts", "\nexport   const spare =\n  1\n")
+  assert.equal(typebound("check", file).status, 0)
+
+  // A number given to a function that makes the rule, where the rule's own code never changes.
+  write("task/atMost.ts", "export const atMost = (most: number) => () => most < 0 && { budget: 0, spent: 0 }\n")
+  edit("task/operations/spend.ts", "import", 'import { atMost } from "../atMost.ts"\nimport')
+  edit("task/operations/spend.ts", "when(overBudget)", "when(atMost(1))")
+  approve()
+  edit("task/operations/spend.ts", "atMost(1)", "atMost(100)")
+  caught("task/operations/spend.ts")
+})
+
+test("what is approved doesn't depend on the computer, the layout or the code in work/", () => {
+  const { folder, file, write, edit } = copyOfFactory()
+  assert.equal(typebound("check", file).status, 0)
+  const plan = readFileSync(join(folder, "PLAN.md"), "utf8")
+  write("PLAN.md", plan.replaceAll("\n", "\r\n"))
+  edit("run/work/cost.ts", "export", "// Changed.\nexport")
+  assert.equal(typebound("check", file).status, 0)
+  assert.ok(!/node_modules|dist\/|work\//.test(plan.slice(plan.indexOf("## The files behind it"))))
+})
+
+test("a space inside quotes counts, and one outside doesn't", () => {
+  const says = (code: string) => approval("", [{ path: "a.ts", code }])
+  assert.equal(says('x === "a b"'), says('x\n  ==="a b"'))
+  assert.notEqual(says('x === "a b"'), says('x === "ab"'))
+})
 
 test("the typebound command holds an agent to the approved plan", () => {
-  cpSync("examples/factory", folder, { recursive: true })
-  const file = join(folder, "factory.ts")
-  const typebound = (...words: string[]) => {
-    const { status, stdout, stderr } = spawnSync(process.execPath, ["--no-warnings", "dist/bin.js", ...words], {
-      encoding: "utf8",
-    })
-    return { status, said: stdout + stderr }
-  }
+  const { folder, file } = copyOfFactory()
   assert.equal(typebound("check", file).status, 0)
   assert.equal(typebound("gaps", file).said.split("\n").length, 4)
 
@@ -309,4 +378,11 @@ test("the typebound command holds an agent to the approved plan", () => {
   assert.equal(typebound("read", rules).status, 2)
   assert.equal(typebound("check", "nowhere.ts").status, 2)
   assert.equal(typebound("fly", file).status, 2)
+})
+
+test("a brief for a gap that isn't there counts as used wrongly", () => {
+  const file = "examples/factory/factory.ts"
+  assert.equal(typebound("brief", file, "task.spend").status, 0)
+  assert.equal(typebound("brief", file, "task.fly").status, 2)
+  assert.equal(typebound("brief", file).status, 2)
 })

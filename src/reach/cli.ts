@@ -2,17 +2,24 @@ import type { App } from "../language/app.js"
 import { needs, type Field, type Fields } from "../language/fields.js"
 import { errorsOf, layout } from "../plan/layout.js"
 import { groupOf, type Answer } from "../run/answers.js"
-import type { Remote } from "./client.js"
+import { remote, type Remote } from "./client.js"
 
 export type Printed = { readonly code: number; readonly text: string }
 type Command = { name: string; does: string; needsId: boolean; input: Fields; says: string[] }
 
+type Environment = Readonly<Record<string, string | undefined>>
+
 /**
- * A command line for the whole app. It works the same on a running app or on one across the network:
- * `commandLine(factory, remote({ url, key }))`.
+ * A command line for the whole app. Give it `process.env`, and it reads where the app is and who you are
+ * from two variables named after the app. Or give it a function that asks some other way.
  */
-export function commandLine(app: App, ask: Remote): (words: readonly string[]) => Promise<Printed> {
+export function commandLine(app: App, from: Environment | Remote): (words: readonly string[]) => Promise<Printed> {
   const commands = commandsOf(app)
+  const names = variablesFor(app)
+  const about =
+    typeof from === "function"
+      ? []
+      : ["", `${names.url} says where the app is, and ${names.key} says who you are.`]
 
   return async (words) => {
     const flagsAt = words.findIndex((word) => word.startsWith("--"))
@@ -20,13 +27,33 @@ export function commandLine(app: App, ask: Remote): (words: readonly string[]) =
     const flags = flagsAt === -1 ? [] : words.slice(flagsAt)
     const [thing, part, id, ...rest] = plain
     const command = commands.find(({ name }) => name === `${thing}.${part}`)
-    if (!command) return { code: thing && thing !== "help" ? 2 : 0, text: listCommands(app, commands, thing) }
+    if (!command)
+      return { code: thing && thing !== "help" ? 2 : 0, text: listCommands(app, commands, thing, about) }
     if (flags.includes("--help")) return { code: 0, text: help(app, command) }
     if (rest.length || (id !== undefined) !== command.needsId) return { code: 2, text: help(app, command) }
     const read = readFlags(command.input, flags)
     if (typeof read === "string") return { code: 2, text: `${read}\n\n${help(app, command)}` }
     const { input, request, could } = read
+    const ask = typeof from === "function" ? from : remoteIn(from, names)
+    if (typeof ask === "string") return { code: 2, text: ask }
     return print(await ask({ name: command.name, id: id ?? null, input, request, could }))
+  }
+}
+
+/** `factory` reads FACTORY_URL, and `softwareFactory` reads SOFTWARE_FACTORY_URL. */
+function variablesFor({ name }: App) {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_")
+  return { url: `${words}_URL`.toUpperCase(), key: `${words}_KEY`.toUpperCase() }
+}
+
+/** Gives back what to tell the person instead, when the address is missing or mistyped. */
+function remoteIn(environment: Environment, names: { url: string; key: string }): Remote | string {
+  const [url, key] = [environment[names.url], environment[names.key]]
+  if (!url) return `${names.url} isn't set. It says where the app is, such as http://localhost:3000.`
+  try {
+    return remote({ url, ...(key && { key }) })
+  } catch {
+    return `${names.url} is "${url}", which isn't an address. It needs all of it, such as http://localhost:3000.`
   }
 }
 
@@ -59,7 +86,12 @@ function commandsOf(app: App): Command[] {
   ]
 }
 
-function listCommands(app: App, commands: readonly Command[], thing: string | undefined) {
+function listCommands(
+  app: App,
+  commands: readonly Command[],
+  thing: string | undefined,
+  about: readonly string[],
+) {
   const shown = commands.filter(({ name }) => name.startsWith(`${thing}.`))
   const rows = shown.length ? shown : commands
   const width = Math.max(...rows.map((one) => usage(one).length))
@@ -67,6 +99,7 @@ function listCommands(app: App, commands: readonly Command[], thing: string | un
     `${app.name} <thing> <operation> [id] [--field value]`,
     "",
     ...rows.map((one) => `  ${usage(one).padEnd(width)}  ${one.does}`),
+    ...about,
   ].join("\n")
 }
 

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
-import { createServer, type Server } from "node:http"
+import { Agent, createServer, request as send, type Server } from "node:http"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { match, type Actor } from "typebound"
-import { mcp, tools } from "typebound/agents"
+import { mcp, tools, useTool } from "typebound/agents"
 import { commandLine } from "typebound/cli"
 import { connect, remote } from "typebound/client"
 import { http, openapi } from "typebound/http"
+import { listener } from "typebound/node"
 import { factory } from "../examples/factory/factory.ts"
 import { busy, good, people, refusal, world } from "./support/world.ts"
 
@@ -22,22 +23,16 @@ let server: Server
 let url = ""
 let drops = 0
 before(async () => {
-  server = createServer(async (incoming, outgoing) => {
-    const chunks: Buffer[] = []
-    for await (const chunk of incoming) chunks.push(chunk)
-    const headers = Object.entries(incoming.headers).map(([name, value]): [string, string] => [
-      name,
-      String(value),
-    ])
-    const body = chunks.length ? { body: Buffer.concat(chunks) } : {}
-    const request = new Request(`${url}${incoming.url}`, { method: incoming.method ?? "GET", headers, ...body })
-    const response = await (incoming.url === "/mcp" ? agents : api)(request)
-    if (drops > 0) {
-      drops -= 1
-      outgoing.destroy()
-      return
+  server = createServer((incoming, outgoing) => {
+    const handle = async (request: Request) => {
+      const response = await (incoming.url === "/mcp" ? agents : api)(request)
+      if (drops > 0) {
+        drops -= 1
+        outgoing.destroy()
+      }
+      return response
     }
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
+    listener(handle)(incoming, outgoing)
   })
   await new Promise<void>((resolve) => server.listen(0, resolve))
   const address = server.address()
@@ -108,6 +103,61 @@ test("each kind of no has its own status", async () => {
   assert.equal((await fetch(url + "/task/plan")).status, 400)
 })
 
+test("only a POST can change something, whatever else is sent", async () => {
+  const before = w.db.rows("task").length
+  const body = JSON.stringify({ input: { title: "x", budget: 1 } })
+  for (const method of ["DELETE", "PUT", "PATCH"]) {
+    const response = await fetch(`${url}/task/plan`, { method, body, headers: { authorization: "Bearer ada" } })
+    assert.deepEqual(
+      [response.status, (await response.json()).error.problems],
+      [400, [{ field: "method", needs: "to be POST" }]],
+    )
+  }
+  assert.equal(await raw({ method: "GET", path: "/task/plan", key: "ada", body }), 400)
+  assert.equal(w.db.rows("task").length, before)
+})
+
+/** One request on a connection that stays open, the way a busy client sends them. */
+const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+after(() => agent.destroy())
+const raw = ({ method = "POST", path = "/task/plan", key = "", body = "" }) =>
+  new Promise<number | undefined>((resolve, reject) => {
+    const { port } = new URL(url)
+    const headers = { authorization: `Bearer ${key}`, "content-length": Buffer.byteLength(body) }
+    send({ port, method, path, headers, agent }, (response) => {
+      response.resume().once("end", () => resolve(response.statusCode))
+    })
+      .once("error", reject)
+      .end(body)
+  })
+
+test("a request that is too big is refused, and the connection still works", async () => {
+  const before = w.db.rows("task").length
+  const plan = (title: string) => JSON.stringify({ input: { title, budget: 1 } })
+  const big = plan("a".repeat(3_000_000))
+  const answer = await post("/task/plan", big)
+  assert.deepEqual(
+    [answer.status, await answer.json()],
+    [413, { ok: false, error: { tag: "BadInput", problems: [{ field: "body", needs: "to be at most 1 MB" }] } }],
+  )
+  assert.equal(await raw({ key: "ada", body: big }), 413)
+  assert.equal(await raw({ path: "/mcp", key: "pi", body: big }), 413)
+  assert.equal(await raw({ key: "nobody", body: big }), 401)
+  assert.equal(w.db.rows("task").length, before)
+  assert.equal(await raw({ key: "ada", body: plan("small") }), 200)
+  assert.equal(await raw({ key: "ada", body: plan("é".repeat(400_000)) }), 200)
+
+  const strict = http(w.live, { who, maxBytes: 20 })
+  const headers = { authorization: "Bearer ada" }
+  const tiny = await strict(new Request("http://x/task/plan", { method: "POST", headers, body: plan("small") }))
+  assert.match(await tiny.text(), /to be at most 20 bytes/)
+})
+
+test("an address that makes no sense doesn't stop the server", async () => {
+  assert.equal(await raw({ path: "http://x:y/", key: "ada" }), 400)
+  assert.equal(await raw({ key: "ada", body: JSON.stringify({ input: { title: "x", budget: 1 } }) }), 200)
+})
+
 test("sign-in code that breaks lets nobody in", async () => {
   const broken = http(w.live, {
     who: () => {
@@ -145,7 +195,12 @@ test("an agent gets only its own tools, through a real MCP client", async () => 
     ["run_submit", "question_ask", "run_mine"],
   )
   const refused = await worker.callTool({ name: "run_approve", arguments: { id: run } })
-  assert.deepEqual([refused.isError, refused.structuredContent], [true, { tag: "NotAllowed", needs: [] }])
+  assert.deepEqual(
+    [refused.isError, refused.structuredContent],
+    [true, { tag: "NotAllowed", needs: ["reviewer"] }],
+  )
+  const { name, outcome, who: asked } = w.signals.events.at(-1) ?? {}
+  assert.deepEqual([name, outcome, asked], ["run.approve", "NotAllowed", "pi"])
   const said = await worker.callTool({ name: "run_submit", arguments: { id: run, files: [] } })
   assert.deepEqual([said.isError, said.structuredContent], [true, { tag: "NoFiles" }])
   const done = await worker.callTool({ name: "run_submit", arguments: { id: run, files: ["a.ts"] } })
@@ -157,8 +212,17 @@ test("an agent gets only its own tools, through a real MCP client", async () => 
   await assert.rejects(agent("nobody"))
 })
 
-test("a role that isn't for agents gets no tools, even when the person is allowed", () => {
+test("a role that isn't for agents gets no tools, even when the person is allowed", async () => {
   assert.deepEqual(tools(factory, people.ada), [])
+  const plan = { title: "x", budget: 1 }
+  assert.deepEqual(refusal(await useTool(w.live, people.ada, "task_plan", plan)), {
+    tag: "NotAllowed",
+    needs: ["manager"],
+  })
+  assert.deepEqual(refusal(await useTool(w.live, people.pi, "run_fly", {})), {
+    tag: "BadInput",
+    problems: [{ field: "operation", needs: "to be one that is in the plan" }],
+  })
   const [submit] = tools(factory, people.pi)
   assert.deepEqual(submit, {
     name: "run_submit",
@@ -191,6 +255,28 @@ test("the command line runs, explains itself, and tells scripts how it went", as
   )
   assert.match((await say("")).text, /run approve <id> +Accept the work\./)
   assert.equal((await commandLine(factory, remote({ url: "http://localhost:1" }))(["task", "show", "x"])).code, 3)
+})
+
+test("the command line says what is missing, instead of that nobody answered", async () => {
+  const say = async (environment: Record<string, string>, words = "task show x") => {
+    const { code, text } = await commandLine(factory, environment)(words.split(" "))
+    return [code, text]
+  }
+  assert.deepEqual(await say({}), [
+    2,
+    "FACTORY_URL isn't set. It says where the app is, such as http://localhost:3000.",
+  ])
+  assert.deepEqual(await say({ FACTORY_URL: "localhost:3000" }), [
+    2,
+    'FACTORY_URL is "localhost:3000", which isn\'t an address. It needs all of it, such as http://localhost:3000.',
+  ])
+  assert.match(String((await say({ FACTORY_URL: url }))[1]), /NotSignedIn/)
+  const [code] = await say({ FACTORY_URL: url, FACTORY_KEY: "ada" }, "task plan --title Search --budget 5")
+  assert.equal(code, 0)
+  const { text } = await commandLine({ ...factory, name: "softwareFactory" }, {})([])
+  assert.match(text, /SOFTWARE_FACTORY_URL says where the app is/)
+  for (const wrong of ["", "localhost:3000", "/api"])
+    assert.throws(() => connect<typeof factory>({ url: wrong }), /isn't an address/)
 })
 
 test("the OpenAPI file describes every operation people can ask for, and its errors", () => {

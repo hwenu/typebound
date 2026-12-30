@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFile, execFileSync, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { after, test } from "node:test"
-import { blocksIn, writeFiles } from "./support/readme.ts"
+import { promisify } from "node:util"
+import { blocksIn, serving, writeFiles } from "./support/readme.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const pages = ["README.md", ...readdirSync("docs").map((name) => `docs/${name}`)]
@@ -70,8 +71,8 @@ for (const [page, folder] of folders) {
   })
 
   test(`${page}: the commands say what it shows`, () => {
-    for (const { language, code } of blocks) {
-      if (language !== "console") continue
+    for (const { language, code, note } of blocks) {
+      if (language !== "console" || note) continue
       const [command = "", ...shown] = code.split("\n")
       const words = command
         .replace("$ npx typebound", `$ node ${join(root, "dist/bin.js")}`)
@@ -86,6 +87,31 @@ for (const [page, folder] of folders) {
       if (parts.length === 1 && !shown.includes("…")) assert.equal(stdout.trimEnd(), parts[0], command)
       else for (const part of parts) assert.ok(stdout.includes(part), `${command} doesn't say:\n${part}`)
     }
+  })
+
+  test(`${page}: its server starts, and the commands that need it work`, async () => {
+    if (!files.has("server.ts")) return
+    await serving(folder, async (url) => {
+      const key = { authorization: "Bearer ada-key" }
+      const plan = { headers: key, body: JSON.stringify({ input: { title: "Add search", budget: 500 } }) }
+      const statuses = ["POST", "DELETE"].map(
+        async (method) => (await fetch(`${url}/task/plan`, { ...plan, method })).status,
+      )
+      assert.deepEqual(await Promise.all(statuses), [200, 400])
+      for (const { language, code, note } of blocks) {
+        if (language !== "console" || note !== "with: server.ts") continue
+        const lines = code.replaceAll("http://localhost:3000", url).split("\n")
+        const typed = lines.filter((line) => line.startsWith("$ ")).map((line) => line.slice(2))
+        const { stdout } = await promisify(execFile)("sh", ["-c", typed.join("\n")], { cwd: folder })
+        assert.equal(
+          steady(stdout),
+          lines
+            .filter((line) => !line.startsWith("$ "))
+            .join("\n")
+            .trimEnd(),
+        )
+      }
+    })
   })
 
   test(`${page}: every link goes somewhere`, () => {

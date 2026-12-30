@@ -21,13 +21,15 @@ const pauses = [200, 1_000]
 
 /** Ask over the network. Tries again with the same request id, so a retry never does something twice. */
 export function remote({ url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings): Remote {
+  const address = addressOf(url, send)
+
   async function attempt(
     { name, id = null, input = {}, could = false }: Sent,
     request: string,
   ): Promise<Answer | null> {
     try {
       const token = typeof key === "function" ? await key() : key
-      const response = await send(`${url.replace(/\/$/, "")}/${name.replace(".", "/")}`, {
+      const response = await send(`${address}/${name.replace(".", "/")}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -53,6 +55,23 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
       if (answer) return answer
     }
     return { ok: false, error: { tag: "NoAnswer", request } }
+  }
+}
+
+/** A mistyped address is a mistake to fix. Calling it "no answer" would send people looking for a server. */
+function addressOf(url: string, send: typeof fetch): string {
+  const address = url.replace(/\/$/, "")
+  // With a fetch of your own, what counts as an address is up to you.
+  if (send !== fetch || canFetch(`${address}/`)) return address
+  throw new TypeError(`"${url}" isn't an address. Give all of it, such as https://factory.example.com.`)
+}
+
+/** Browsers also take addresses without the first part, so ask the platform. */
+function canFetch(address: string): boolean {
+  try {
+    return /^https?:/.test(new Request(address).url)
+  } catch {
+    return false
   }
 }
 

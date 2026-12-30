@@ -40,28 +40,22 @@ export const sandboxes = {
 
 ### On a Node server
 
-`http(live, { who })` takes a `Request` and gives back a `Response`. Most frameworks take that as it is. Plain Node needs a few lines:
+`http(live, { who })` takes a `Request` and gives back a `Response`. Most frameworks take that as it is. For plain Node, `listener` puts it on a server:
 
 ```ts
 // server.ts
 import { createServer } from "node:http"
 import { http } from "typebound/http"
+import { listener } from "typebound/node"
 import { live } from "./live.ts"
 import { personFor } from "./sign-in.ts"
 
 const handle = http(live, { who: (request) => personFor(request.headers.get("authorization")) })
 
-createServer(async (incoming, outgoing) => {
-  const chunks: Buffer[] = []
-  for await (const chunk of incoming) chunks.push(chunk)
-  const headers = Object.entries(incoming.headers).map(([name, value]): [string, string] => [name, String(value)])
-  const request = new Request(`http://localhost${incoming.url}`, { method: "POST", headers, body: Buffer.concat(chunks) })
-  const response = await handle(request)
-  outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
-}).listen(3000)
+createServer(listener(handle)).listen(3000, () => console.log("Ready on http://localhost:3000"))
 ```
 
-Every operation is a `POST` to `/run/approve`, with a body of `{ id, input, could }`. The request id goes in the `idempotency-key` header.
+Every operation is a `POST` to `/run/approve`, with a body of `{ id, input, could }`. The request id goes in the `idempotency-key` header. Anything that isn't a `POST` is refused, and so is a request over 1 MB. Change that with `http(live, { who, maxBytes })`. `mcp` takes it too.
 
 ## Databases
 
@@ -164,8 +158,8 @@ You decide who somebody is. Typebound decides what they may do. `who` gives back
 import type { Actor } from "typebound"
 
 const people: Record<string, Actor> = {
-  "Bearer ada's key": { id: "ada", roles: ["manager"], scope: "acme" },
-  "Bearer pi's key": { id: "pi", roles: ["worker"], scope: "acme" },
+  "Bearer ada-key": { id: "ada", roles: ["manager"], scope: "acme" },
+  "Bearer pi-key": { id: "pi", roles: ["worker"], scope: "acme" },
 }
 
 export const personFor = (key: string | null): Actor | null => people[key ?? ""] ?? null
@@ -182,7 +176,7 @@ If `who` throws, nobody gets in, and `onBroken` hears about it.
 `mcp(live, { who })` is an MCP server. Give each agent its own key, and `who` turns that key into a role.
 
 - It only lists the operations that role may use, and only for roles with `{ agent: true }`.
-- It checks the role again on every call.
+- It checks the role again on every call. If an agent tries something it wasn't given, that's in your telemetry.
 - A refusal comes back as the tool's result, with the error's name and details, so the agent can do something about it.
 
 Without MCP, `tools(app, actor)` gives you the same list for any model provider, and `useTool(live, actor, name, input)` runs one.

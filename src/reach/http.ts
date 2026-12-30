@@ -3,12 +3,15 @@ import type { App } from "../language/app.js"
 import { errorsOf, layout, type Step } from "../plan/layout.js"
 import type { Answer } from "../run/answers.js"
 import type { Live } from "../run/start.js"
+import { readBody, sizeWords, usualMaxBytes } from "./body.js"
 import { whoAsks, type Who } from "./who.js"
 
 type Running = Pick<Live<unknown>, "ask" | "engine">
 type Settings = {
   /** Work out who is asking from the request: a session, a key, a token. Give back null for a stranger. */
   readonly who: Who
+  /** The biggest request to accept. 1 MB if you leave it out. */
+  readonly maxBytes?: number
 }
 
 const statuses: { readonly [tag: string]: number } = {
@@ -23,21 +26,19 @@ const statuses: { readonly [tag: string]: number } = {
 }
 
 /** Everything over HTTP, for any host that takes a Request and gives back a Response. */
-export function http(live: Running, { who }: Settings): (request: Request) => Promise<Response> {
+export function http(
+  live: Running,
+  { who, maxBytes = usualMaxBytes }: Settings,
+): (request: Request) => Promise<Response> {
   return async (request) => {
-    if (request.method !== "POST")
-      return answerWith({
-        ok: false,
-        error: { tag: "BadInput", problems: [{ field: "method", needs: "to be POST" }] },
-      })
+    if (request.method !== "POST") return badRequest("method", "to be POST")
     const actor = await whoAsks(live, who, request)
     if (!actor) return answerWith({ ok: false, error: { tag: "NotSignedIn" } })
-    const body = await bodyOf(request)
-    if (!body)
-      return answerWith({
-        ok: false,
-        error: { tag: "BadInput", problems: [{ field: "body", needs: "to be a JSON object" }] },
-      })
+    const read = await readBody(request, maxBytes)
+    if ("wrong" in read && read.wrong === "size")
+      return badRequest("body", `to be at most ${sizeWords(maxBytes)}`, 413)
+    const body = "json" in read ? objectIn(read.json) : null
+    if (!body) return badRequest("body", "to be a JSON object")
     const [thing = "", part = ""] = new URL(request.url).pathname.split("/").filter(Boolean).slice(-2)
     const id = body["id"]
     return answerWith(
@@ -58,13 +59,12 @@ function answerWith(answer: Answer): Response {
   return Response.json(answer, { status: answer.ok ? 200 : (statuses[answer.error.tag] ?? 422) })
 }
 
-async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = JSON.parse((await request.text()) || "{}")
-    return typeof body === "object" && body !== null && !Array.isArray(body) ? { ...body } : null
-  } catch {
-    return null
-  }
+function badRequest(field: string, needs: string, status = 400): Response {
+  return Response.json({ ok: false, error: { tag: "BadInput", problems: [{ field, needs }] } }, { status })
+}
+
+function objectIn(raw: unknown): Record<string, unknown> | null {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw } : null
 }
 
 /** The same thing described as OpenAPI, so other languages can generate their own SDK. */

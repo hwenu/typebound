@@ -4,6 +4,7 @@ import type { Actor, Role } from "../language/role.js"
 import { errorsOf, layout, type Step } from "../plan/layout.js"
 import type { Answer } from "../run/answers.js"
 import type { Live } from "../run/start.js"
+import { readBody, sizeWords, usualMaxBytes } from "./body.js"
 import { whoAsks, type Who } from "./who.js"
 
 type Running = Pick<Live, "app" | "ask">
@@ -58,7 +59,7 @@ function tool(name: string, description: string, idOf: string | null, input: Fie
   }
 }
 
-/** Use one tool. A tool this agent wasn't given doesn't exist for it. */
+/** Use one tool. One this agent wasn't given is refused and recorded, like anything else it may not do. */
 export async function useTool(
   { app, ask }: Running,
   actor: Actor,
@@ -66,16 +67,23 @@ export async function useTool(
   given: unknown,
   traceparent?: string | null,
 ): Promise<Answer> {
-  if (!tools(app, actor).some((one) => one.name === name))
-    return { ok: false, error: { tag: "NotAllowed", needs: [] } }
   const { id, ...input }: Record<string, unknown> = { ...Object(given) }
+  const operation = name.replace("_", ".")
   return ask({
-    name: name.replace("_", "."),
-    actor,
+    name: operation,
+    actor: asAgent(app, actor, operation),
     id: typeof id === "string" ? id : null,
     input,
     traceparent: traceparent ?? null,
   })
+}
+
+/** A role that the plan doesn't give to agents counts for nothing here, even for somebody who has it. */
+function asAgent(app: App, actor: Actor, operation: string): Actor {
+  const { steps, reads } = layout(app)
+  const who = steps.get(operation)?.operation.who ?? reads.get(operation)?.read.who ?? []
+  const forPeople = who.filter(({ agent }) => !agent).map(({ role }) => role)
+  return { ...actor, roles: actor.roles.filter((role) => !forPeople.includes(role)) }
 }
 
 type Message = { readonly id?: unknown; readonly method?: unknown; readonly params?: unknown }
@@ -125,7 +133,7 @@ export async function mcpMessage(
 /** An MCP server over HTTP. The key an agent connects with decides its role, never the agent itself. */
 export function mcp(
   live: Running & Pick<Live, "engine">,
-  { who }: { readonly who: Who },
+  { who, maxBytes = usualMaxBytes }: { readonly who: Who; readonly maxBytes?: number },
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } })
@@ -135,13 +143,18 @@ export function mcp(
         { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Not signed in" } },
         { status: 401 },
       )
-    const message: unknown = await request.json().catch(() => undefined)
-    if (message === undefined || Array.isArray(message))
+    const read = await readBody(request, maxBytes)
+    if ("wrong" in read && read.wrong === "size")
+      return Response.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: `Send at most ${sizeWords(maxBytes)}` } },
+        { status: 413 },
+      )
+    if ("wrong" in read || Array.isArray(read.json))
       return Response.json(
         { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Send one JSON message" } },
         { status: 400 },
       )
-    const answer = await mcpMessage(live, actor, message, request.headers.get("traceparent"))
+    const answer = await mcpMessage(live, actor, read.json, request.headers.get("traceparent"))
     return answer ? Response.json(answer) : new Response(null, { status: 202 })
   }
 }

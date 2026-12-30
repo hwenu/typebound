@@ -317,4 +317,6 @@ The app won't start while there is one. It's how an agent says "I don't know" in
 - an outside call or a deadline with an ending that can't happen from there
 - a question still waiting for an answer
 
+`typebound check` also compares the plan with `PLAN.md`, the one that was approved: its words, and every file it's made of.
+
 `start()` also finds code that's missing, or that no gap asked for. An app with any of these doesn't start, and you get all of them at once.

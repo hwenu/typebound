@@ -48,6 +48,10 @@
       "types": "./dist/reach/http.d.ts",
       "import": "./dist/reach/http.js"
     },
+    "./node": {
+      "types": "./dist/reach/node.d.ts",
+      "import": "./dist/reach/node.js"
+    },
     "./client": {
       "types": "./dist/reach/client.d.ts",
       "import": "./dist/reach/client.js"

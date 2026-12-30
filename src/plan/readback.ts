@@ -5,8 +5,8 @@ import { problems, reachable } from "./problems.js"
 import { duration, fieldsWords, listed, mark, setWords, whoWords } from "./words.js"
 
 /**
- * The whole plan in plain English, as Markdown. This is what a person says yes to.
- * Keep it in the repository and `typebound check` fails when the plan stops matching it.
+ * The whole plan in plain English, as Markdown. This is what a person reads before saying yes.
+ * `typebound approve` saves it, and `typebound check` fails when the plan stops matching it.
  */
 export function readback(app: App): string {
   const plan = layout(app)
