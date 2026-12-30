@@ -24,7 +24,7 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
   const address = addressOf(url, send)
 
   async function attempt(
-    { name, id = null, input = {}, could = false }: Sent,
+    { name, body }: { readonly name: string; readonly body: string },
     request: string,
   ): Promise<Answer | null> {
     try {
@@ -37,7 +37,7 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
           ...(token && { authorization: `Bearer ${token}` }),
           ...headers,
         },
-        body: JSON.stringify({ id, input, could }),
+        body,
         signal: AbortSignal.timeout(within),
       })
       const answer: unknown = await response.json()
@@ -47,8 +47,16 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
     }
   }
 
-  return async (sent) => {
-    const request = sent.request ?? crypto.randomUUID()
+  return async ({ name, id = null, input = {}, could = false, request: given = null }) => {
+    const request = given ?? crypto.randomUUID()
+    // The caller can change the input even while we wait for the first token.
+    let body: string
+    try {
+      body = JSON.stringify({ id, input, could })
+    } catch {
+      return { ok: false, error: { tag: "NoAnswer", request } }
+    }
+    const sent = { name, id, request: given, body }
     for (const pause of [0, ...pauses]) {
       if (pause) await new Promise((resolve) => setTimeout(resolve, pause))
       const answer = await attempt(sent, request)

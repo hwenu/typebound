@@ -75,8 +75,47 @@ test("the SDK does everything the app does, with the same types", async () => {
 test("a dropped connection is tried again, and still happens once", async () => {
   drops = 1
   const before = w.db.rows("task").length
-  good(await sdk("ada").task.plan({ title: "Once", budget: 1 }))
+  const input = { title: "Once", budget: 1 }
+  const planned = sdk("ada").task.plan(input)
+  input.title = "Edited"
+  const { id } = good(await planned)
+  assert.equal(good(await w.ada.task.show(id)).title, "Once")
   assert.equal(w.db.rows("task").length, before + 1)
+})
+
+test("a lost request is retried with the files given before waiting for a key", async () => {
+  const w = world()
+  const { run } = await busy(w)
+  const handle = http(w.live, { who })
+  const sent: [string | null, string][] = []
+  const me = connect<typeof factory>({
+    url,
+    key: async () => "pi",
+    async fetch(input, init) {
+      const request = new Request(input, init)
+      sent.push([request.headers.get("idempotency-key"), await request.clone().text()])
+      if (sent.length === 1) throw new Error("lost request")
+      return handle(request)
+    },
+  })
+  const input = { files: ["a.ts"] }
+  const options = { request: "submit-once" }
+  const submitted = me.run.submit(run, input, options)
+  input.files[0] = "b.ts"
+  good(await submitted)
+  const body = JSON.stringify({ id: run, input: { files: ["a.ts"] }, could: false })
+  assert.deepEqual(sent, [
+    [options.request, body],
+    [options.request, body],
+  ])
+  assert.deepEqual(good(await w.bo.run.queue()).found[0]?.files, ["a.ts"])
+  assert.deepEqual(refusal(await me.run.submit(run, input, options)), { tag: "RequestReused" })
+})
+
+test("an input that cannot be sent as JSON still gives NoAnswer with its request id", async () => {
+  const ask = remote({ url, key: "ada" })
+  const answer = await ask({ name: "task.plan", input: { budget: 1n }, request: "mine" })
+  assert.deepEqual(refusal(answer), { tag: "NoAnswer", request: "mine" })
 })
 
 test("a server that is gone is a named error, with the request to ask about again", async () => {
