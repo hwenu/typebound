@@ -3,3 +3,4 @@ dist/
 *.tgz
 *.log
 test/copy-*/
+/examples/factory/.state/

@@ -67,7 +67,7 @@ Every operation is a `POST` to `/run/approve`, with a body of `{ id, input, coul
 
 SQLite gets a real table for each thing, with a column for each field, so you can open the file and look. Several processes can share one file.
 
-To use another database, write a `Store`: a `transaction` that gives your code `get`, `find`, `put` and `remove`. [`memory.ts`](../src/stores/memory.ts) is the shortest example. The transaction has to be *serializable*: two at the same time must behave as if one came after the other. If your database doesn't promise that, two people could both spend the last of a budget.
+To use another database, write a `Store`: a `transaction` that gives your code `get`, `find`, `put` and `remove`. [`memory.ts`](../src/modules/stores/memory.ts) is the shortest example. The transaction has to be *serializable*: two at the same time must behave as if one came after the other. If your database doesn't promise that, two people could both spend the last of a budget.
 
 ## Convex
 

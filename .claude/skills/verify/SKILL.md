@@ -8,15 +8,15 @@ Work in a temporary folder outside the repository. Always use the packed file, n
 ## Install it
 
 ```sh
-npm ci && npm run build
+bun install --frozen-lockfile && bun run build
 npm pack --ignore-scripts --pack-destination "$DIR"
 cd "$DIR/app" && npm init -y && npm pkg set type=module && npm install ../typebound-*.tgz
 ```
 
 ## Two ways in
 
-- **The README's app.** Copy every README block that starts with `// some/path.ts` into that path. Blocks marked `, at the end` are added to the file. Then `node main.ts`, and `npx typebound read|approve|check|gaps|brief factory.ts`.
-- **A real server.** Copy `examples/factory` to `factory/`, and the blocks from `docs/running.md` the same way. Write a `sign-in.ts` that exports `personFor(key)` and gives each person `roles` and the same `scope`. Then `node server.ts` and use `curl`. It keeps its data in SQLite, so it can be killed and started again.
+- **The extended tutorial.** Copy every docs/tutorial.md block that starts with `// some/path.ts` into that path. Blocks marked `, at the end` are added to the file. Then `node main.ts`, and `npx typebound read|approve|check|gaps|brief factory.ts`.
+- **A real server.** Copy `test/fixtures/factory` to `factory/`, and the blocks from `docs/running.md` the same way. Write a `sign-in.ts` that exports `personFor(key)` and gives each person `roles` and the same `scope`. Then `node server.ts` and use `curl`. It keeps its data in SQLite, so it can be killed and started again.
 
 ## Worth driving
 
@@ -28,4 +28,4 @@ cd "$DIR/app" && npm init -y && npm pkg set type=module && npm install ../typebo
 ## Watch out for
 
 - Outside calls run about once a second, so wait before looking for `working`.
-- `npm run test:convex` needs to download a Convex backend from GitHub. Where that is blocked, only CI can run it.
+- `bun run test:convex` needs to download a Convex backend from GitHub. Where that is blocked, only CI can run it.

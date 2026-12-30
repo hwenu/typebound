@@ -160,12 +160,12 @@ console.log(await audit({ live, signals, metrics: numbers }))
 
 | Folder | Its job |
 |---|---|
-| [`src/language`](../src/language) | The words you write a plan with, and their types |
-| [`src/plan`](../src/plan) | Joins a plan up, finds problems and gaps, reads it back |
-| [`src/run`](../src/run) | Carries the plan out. `perform.ts` is the one place a move is made |
-| [`src/stores`](../src/stores) | Memory and SQLite |
-| [`src/convex`](../src/convex) | Tables and functions for Convex |
-| [`src/reach`](../src/reach) | The ways in: HTTP, the SDK, the command line, agents |
-| [`src/signals`](../src/signals) | Telemetry, and the audit |
+| [`src/modules/language`](../src/modules/language) | The words you write a plan with, and their types |
+| [`src/modules/plan`](../src/modules/plan) | Joins a plan up, finds problems and gaps, reads it back |
+| [`src/modules/run`](../src/modules/run) | Carries the plan out. `perform.ts` is the one place a move is made |
+| [`src/modules/stores`](../src/modules/stores) | Memory and SQLite |
+| [`src/modules/convex`](../src/modules/convex) | Tables and functions for Convex |
+| [`src/modules/reach`](../src/modules/reach) | The ways in: HTTP, the SDK, the command line, agents |
+| [`src/modules/signals`](../src/modules/signals) | Telemetry, and the audit |
 
 Nothing is generated. All of these read the same plan while the app runs.

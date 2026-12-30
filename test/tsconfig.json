@@ -1,6 +1,8 @@
 {
   "extends": "../examples/tsconfig.json",
-  "compilerOptions": { "noUnusedLocals": false },
-  "include": ["."],
-  "exclude": ["proof", "copy-*"]
+  "compilerOptions": {
+    "noUnusedLocals": false
+  },
+  "include": [".", "../src/modules/**/*.test.ts"],
+  "exclude": ["proof", "package", "copy-*"]
 }

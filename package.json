@@ -3,86 +3,102 @@
   "version": "0.4.0",
   "description": "Write down what your app does: its states, operations, errors and events. Get an SDK, an API, a command line, agent tools, tests and telemetry from it.",
   "keywords": [
-    "state-machine",
-    "typed-errors",
     "agents",
-    "mcp",
-    "telemetry",
     "convex",
-    "typescript",
     "declarative",
-    "sdk"
+    "mcp",
+    "sdk",
+    "state-machine",
+    "telemetry",
+    "typed-errors",
+    "typescript"
   ],
-  "type": "module",
-  "sideEffects": false,
+  "homepage": "https://github.com/hwenu/typebound#readme",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hwenu/typebound.git"
   },
-  "homepage": "https://github.com/hwenu/typebound#readme",
-  "engines": {
-    "node": ">=22.18"
-  },
   "bin": {
-    "typebound": "dist/bin.js"
+    "typebound": "dist/main.js"
   },
   "files": [
     "dist",
     "docs"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#modules/*": "./dist/modules/*"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./memory": {
-      "types": "./dist/stores/memory.d.ts",
-      "import": "./dist/stores/memory.js"
+      "types": "./dist/modules/stores/memory.d.ts",
+      "import": "./dist/modules/stores/memory.js"
     },
     "./sqlite": {
-      "types": "./dist/stores/sqlite.d.ts",
-      "import": "./dist/stores/sqlite.js"
+      "types": "./dist/modules/stores/sqlite.d.ts",
+      "import": "./dist/modules/stores/sqlite.js"
     },
     "./http": {
-      "types": "./dist/reach/http.d.ts",
-      "import": "./dist/reach/http.js"
+      "types": "./dist/modules/reach/http.d.ts",
+      "import": "./dist/modules/reach/http.js"
     },
     "./node": {
-      "types": "./dist/reach/node.d.ts",
-      "import": "./dist/reach/node.js"
+      "types": "./dist/modules/reach/node.d.ts",
+      "import": "./dist/modules/reach/node.js"
     },
     "./client": {
-      "types": "./dist/reach/client.d.ts",
-      "import": "./dist/reach/client.js"
+      "types": "./dist/modules/reach/client.d.ts",
+      "import": "./dist/modules/reach/client.js"
     },
     "./cli": {
-      "types": "./dist/reach/cli.d.ts",
-      "import": "./dist/reach/cli.js"
+      "types": "./dist/modules/reach/cli.d.ts",
+      "import": "./dist/modules/reach/cli.js"
     },
     "./agents": {
-      "types": "./dist/reach/agents.d.ts",
-      "import": "./dist/reach/agents.js"
+      "types": "./dist/modules/reach/agents.d.ts",
+      "import": "./dist/modules/reach/agents.js"
     },
     "./signals": {
-      "types": "./dist/signals/index.d.ts",
-      "import": "./dist/signals/index.js"
+      "types": "./dist/modules/signals/service.d.ts",
+      "import": "./dist/modules/signals/service.js"
     },
     "./plan": {
-      "types": "./dist/plan/index.d.ts",
-      "import": "./dist/plan/index.js"
+      "types": "./dist/modules/plan/service.d.ts",
+      "import": "./dist/modules/plan/service.js"
     },
     "./convex": {
-      "types": "./dist/convex/index.d.ts",
-      "import": "./dist/convex/index.js"
+      "types": "./dist/modules/convex/service.d.ts",
+      "import": "./dist/modules/convex/service.js"
     }
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
-    "prepack": "npm run build",
-    "check": "prettier --check . && node scripts/rules.mjs && node scripts/mistakes.mjs",
-    "test": "npm run build && npm run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts && node scripts/package.mjs",
-    "test:convex": "npm run build && node scripts/convex.mjs"
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "prepack": "bun run build",
+    "check": "oxfmt --check . && bun run lint && tsc -p examples && tsc -p examples/factory && node test/mistakes.mjs",
+    "test": "bun run build && bun run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts src/modules/*/*.test.ts examples/factory/src/modules/*/*.test.ts && node examples/edit-review/main.ts && node test/package/package.mjs",
+    "test:convex": "bun run build && node test/convex.mjs",
+    "example": "bun run build && node examples/factory/src/main.ts",
+    "format": "oxfmt --write .",
+    "lint": "oxlint src"
+  },
+  "devDependencies": {
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-schema": "1.7.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "24.10.4",
+    "convex": "1.52.0",
+    "convex-test": "0.0.76",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "typescript": "6.0.3"
   },
   "peerDependencies": {
     "convex": "^1.52.0"
@@ -92,12 +108,8 @@
       "optional": true
     }
   },
-  "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.3",
-    "@types/node": "24.10.4",
-    "convex": "1.52.0",
-    "convex-test": "0.0.76",
-    "prettier": "3.10.3",
-    "typescript": "6.0.3"
-  }
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "bun@1.5.0"
 }

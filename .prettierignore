@@ -1,4 +1,0 @@
-dist
-*.md
-package-lock.json
-test/mistakes.ts

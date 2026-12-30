@@ -1,10 +1,10 @@
 import { start, type Actor } from "typebound"
 import { memory } from "typebound/memory"
 import { collect, metrics } from "typebound/signals"
-import { factory } from "../../examples/factory/factory.ts"
-import { cost } from "../../examples/factory/run/work/cost.ts"
-import { launch } from "../../examples/factory/run/work/launch.ts"
-import { spend } from "../../examples/factory/task/work/spend.ts"
+import { factory } from "../fixtures/factory/factory.ts"
+import { cost } from "../fixtures/factory/run/work/cost.ts"
+import { launch } from "../fixtures/factory/run/work/launch.ts"
+import { spend } from "../fixtures/factory/task/work/spend.ts"
 
 type Store = Parameters<typeof start<typeof factory>>[1]["store"]
 type Work = Parameters<typeof start<typeof factory>>[1]["work"]

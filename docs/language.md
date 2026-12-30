@@ -1,6 +1,6 @@
 # The language
 
-Every word you can use in a plan. The examples come from [the full factory](../examples/factory).
+Every word you can use in a plan. The examples come from [the full factory](../test/fixtures/factory).
 
 [Record](#record) · [States](#states) · [Operation](#operation) · [Role](#role) · [Error](#error) · [Event](#event) · [Outside call](#outside-call) · [Read](#read) · [Thing](#thing) · [App](#app) · [Undecided](#undecided) · [What gets checked](#what-gets-checked)
 
@@ -8,7 +8,7 @@ Every word you can use in a plan. The examples come from [the full factory](../e
 
 What a thing keeps.
 
-<!-- from: examples/factory/run/record.ts -->
+<!-- from: test/fixtures/factory/run/record.ts -->
 ```ts
 export const Run = record("run", {
   task: id("task"),
@@ -48,7 +48,7 @@ Every thing also has an `id` and a `state`. You don't declare those, and nobody 
 
 Where a thing can be, and the moves that lead out of there.
 
-<!-- from: examples/factory/run/states.ts -->
+<!-- from: test/fixtures/factory/run/states.ts -->
 ```ts
 export const states = machine({
   new: { open: "starting" },
@@ -65,7 +65,7 @@ export const states = machine({
 
 Something somebody can ask for. `operation()` changes a thing. `create()` makes a new one, and has to say where every field comes from.
 
-<!-- from: examples/factory/run/operations/submit.ts -->
+<!-- from: test/fixtures/factory/run/operations/submit.ts -->
 ```ts
 export const submit = operation(Run, {
   does: "Hand in the finished files.",
@@ -101,7 +101,7 @@ Prefer the first four. Every `"work"` is code that a person has to trust.
 
 ## Role
 
-<!-- from: examples/factory/roles.ts -->
+<!-- from: test/fixtures/factory/roles.ts -->
 ```ts
 /** Does the work, one run at a time. */
 export const worker = role("worker", { agent: true })
@@ -116,14 +116,14 @@ export const worker = role("worker", { agent: true })
 
 A named no, with its details.
 
-<!-- from: examples/factory/run/errors.ts -->
+<!-- from: test/fixtures/factory/run/errors.ts -->
 ```ts
 export const WroteIt = error("WroteIt", { worker: person })
 ```
 
 An error is joined to a rule with `when`. The rule sees the thing by its own name, the `input`, the `actor` and the time as `now`. It gives back `false`, or the details.
 
-<!-- from: examples/factory/run/rules.ts -->
+<!-- from: test/fixtures/factory/run/rules.ts -->
 ```ts
 export const reviewerWroteIt = ({ run, actor }: Asking<typeof Run>) =>
   run.worker === actor.id && { worker: run.worker }
@@ -139,14 +139,14 @@ You never declare `NotAllowed`, `NotFound`, `WrongState`, `BadInput`, `Taken`, `
 
 A fact that is now true, named in the past tense. It carries the thing's own id, and any fields you name.
 
-<!-- from: examples/factory/run/events.ts -->
+<!-- from: test/fixtures/factory/run/events.ts -->
 ```ts
 export const RunOpened = event("RunOpened", Run, ["task", "cost"])
 ```
 
 What an event leads to is written in the app, not in the event. The two sides never know about each other.
 
-<!-- from: examples/factory/factory.ts -->
+<!-- from: test/fixtures/factory/factory.ts -->
 ```ts
   when: [
     on(RunOpened, task.spend),
@@ -168,7 +168,7 @@ All of it is one save. If anything it leads to says no, nothing happened.
 
 Work beyond the database: a sandbox, a model, a bank, an email.
 
-<!-- from: examples/factory/run/outside/launch.ts -->
+<!-- from: test/fixtures/factory/run/outside/launch.ts -->
 ```ts
 export const launch = outside(Run, {
   does: "Start a sandbox for the worker.",
@@ -224,14 +224,14 @@ Looks, and changes nothing. There are three kinds.
 
 **One thing, by its id.** Say what it `shows`:
 
-<!-- from: examples/factory/task/task.ts -->
+<!-- from: test/fixtures/factory/task/task.ts -->
 ```ts
 const show = read(Task, { does: "Look at one task.", who: manager, shows: ["title", "budget", "spent"] })
 ```
 
 **Every one that matches.** Add a `where`. You get the newest 200:
 
-<!-- from: examples/factory/run/reads/mine.ts -->
+<!-- from: test/fixtures/factory/run/reads/mine.ts -->
 ```ts
 export const mine = read(Run, {
   does: "The runs that are yours to do.",
@@ -243,7 +243,7 @@ export const mine = read(Run, {
 
 **An answer that has to be worked out.** Say what it `gives`. This is a gap, so somebody writes the code:
 
-<!-- from: examples/factory/run/reads/cost.ts -->
+<!-- from: test/fixtures/factory/run/reads/cost.ts -->
 ```ts
 export const cost = read(Run, {
   does: "What a task has cost so far, and over how many tries.",
@@ -253,7 +253,7 @@ export const cost = read(Run, {
 })
 ```
 
-<!-- from: examples/factory/run/work/cost.ts -->
+<!-- from: test/fixtures/factory/run/work/cost.ts -->
 ```ts
 export const cost: Work<typeof plan> = async ({ input, find }) => {
   const runs = await find(Run, { task: input.task })
@@ -265,7 +265,7 @@ export const cost: Work<typeof plan> = async ({ input, find }) => {
 
 Puts one thing together. This is the page to read to know everything a run can do.
 
-<!-- from: examples/factory/run/run.ts -->
+<!-- from: test/fixtures/factory/run/run.ts -->
 ```ts
 export const run = thing(Run, {
   states,
@@ -280,7 +280,7 @@ export const run = thing(Run, {
 
 ## App
 
-Every thing, and what leads to what. See [`factory.ts`](../examples/factory/factory.ts). An app never holds two things with the same name, and each thing is listed under its record's name.
+Every thing, and what leads to what. See [`factory.ts`](../test/fixtures/factory/factory.ts). An app never holds two things with the same name, and each thing is listed under its record's name.
 
 ## Undecided
 

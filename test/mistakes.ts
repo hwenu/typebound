@@ -1,19 +1,19 @@
-// Every mistake below must fail to compile. scripts/mistakes.mjs checks that each one does,
+// Every mistake below must fail to compile. test/mistakes.mjs checks that each one does,
 // on its own line, and that nothing else in this file fails.
 import { app, create, error, event, id, integer, machine, match, on, onEach, operation, optional, outside, person, read, record, role, start, system, text, thing, time, unique, type Asking, type Work } from "typebound"
 import { memory } from "typebound/memory"
-import { factory } from "../examples/factory/factory.ts"
-import { manager, reviewer, worker } from "../examples/factory/roles.ts"
-import { WroteIt } from "../examples/factory/run/errors.ts"
-import { RunApproved, RunOpened, RunRejected } from "../examples/factory/run/events.ts"
-import { launch } from "../examples/factory/run/outside/launch.ts"
-import { Run } from "../examples/factory/run/record.ts"
-import { run } from "../examples/factory/run/run.ts"
-import { spend } from "../examples/factory/task/operations/spend.ts"
-import { states } from "../examples/factory/run/states.ts"
-import { TaskPlanned } from "../examples/factory/task/events.ts"
-import { Task } from "../examples/factory/task/record.ts"
-import { task } from "../examples/factory/task/task.ts"
+import { factory } from "./fixtures/factory/factory.ts"
+import { manager, reviewer, worker } from "./fixtures/factory/roles.ts"
+import { WroteIt } from "./fixtures/factory/run/errors.ts"
+import { RunApproved, RunOpened, RunRejected } from "./fixtures/factory/run/events.ts"
+import { launch } from "./fixtures/factory/run/outside/launch.ts"
+import { Run } from "./fixtures/factory/run/record.ts"
+import { run } from "./fixtures/factory/run/run.ts"
+import { spend } from "./fixtures/factory/task/operations/spend.ts"
+import { states } from "./fixtures/factory/run/states.ts"
+import { TaskPlanned } from "./fixtures/factory/task/events.ts"
+import { Task } from "./fixtures/factory/task/record.ts"
+import { task } from "./fixtures/factory/task/task.ts"
 
 declare const db: ReturnType<typeof memory>
 declare const live: ReturnType<typeof start<typeof factory>>

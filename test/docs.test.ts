@@ -26,7 +26,8 @@ const headingsIn = (page: string) =>
 for (const [page, folder] of folders) {
   const blocks = blocksIn(page)
   // The deeper pages carry on from the full example.
-  if (page !== "README.md") cpSync("examples/factory", join(folder, "factory"), { recursive: true })
+  if (page !== "README.md" && page !== "docs/tutorial.md")
+    cpSync("test/fixtures/factory", join(folder, "factory"), { recursive: true })
   const files = writeFiles(blocks, folder)
 
   test(`${page}: every piece of code is a file here, or copied from the example`, () => {
@@ -75,7 +76,7 @@ for (const [page, folder] of folders) {
       if (language !== "console" || note) continue
       const [command = "", ...shown] = code.split("\n")
       const words = command
-        .replace("$ npx typebound", `$ node ${join(root, "dist/bin.js")}`)
+        .replace("$ npx typebound", `$ node ${join(root, "dist/main.js")}`)
         .split(" ")
         .slice(2)
       const { stdout } = spawnSync(process.execPath, words, { cwd: folder, encoding: "utf8" })
