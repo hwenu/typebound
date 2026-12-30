@@ -4,15 +4,7 @@ import { app, create, error, event, group, id, integer, list, machine, match, on
 import { connect } from "typebound/client"
 import { memory } from "typebound/memory"
 import { billing } from "./support/billing.ts"
-import { factory } from "./fixtures/factory/app.ts"
-import { manager, reviewer, worker } from "./fixtures/factory/roles.ts"
-import { WroteIt } from "./fixtures/factory/errors.ts"
-import { RunApproved, RunOpened, RunRejected, TaskPlanned } from "./fixtures/factory/events.ts"
-import { launch } from "./fixtures/factory/outside.ts"
-import { Run, Task } from "./fixtures/factory/records.ts"
-import { run, task } from "./fixtures/factory/things.ts"
-import { spend } from "./fixtures/factory/operations.ts"
-import { runStates as states } from "./fixtures/factory/machines.ts"
+import { factory, manager, reviewer, worker, WroteIt, RunApproved, RunOpened, RunRejected, TaskPlanned, launch, Run, Task, run, task, spend, runStates as states } from "../examples/workflow/app.ts"
 
 declare const db: ReturnType<typeof memory>
 declare const live: ReturnType<typeof start<typeof factory>>

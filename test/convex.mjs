@@ -11,7 +11,7 @@ const options = { cwd: folder, stdio: "inherit", timeout: 180_000 }
 
 try {
   cpSync(join(root, "test/proof"), folder, { recursive: true })
-  cpSync(join(root, "test/fixtures/factory"), join(folder, "factory"), { recursive: true })
+  cpSync(join(root, "examples/workflow"), join(folder, "factory"), { recursive: true })
   const [packed] = JSON.parse(
     execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", folder], {
       cwd: root,

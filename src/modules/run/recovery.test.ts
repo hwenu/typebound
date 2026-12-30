@@ -18,11 +18,8 @@ import {
 } from "typebound"
 import { memory } from "typebound/memory"
 import { audit, collect, metrics } from "typebound/signals"
-import { manager } from "../../../test/fixtures/factory/roles.ts"
-import { TaskPlanned } from "../../../test/fixtures/factory/events.ts"
-import { Task } from "../../../test/fixtures/factory/records.ts"
-import { task } from "../../../test/fixtures/factory/things.ts"
-import { spend } from "../../../test/fixtures/factory/work.ts"
+import { manager, TaskPlanned, Task, task } from "../../../examples/workflow/app.ts"
+import { spend } from "../../../examples/workflow/work.ts"
 import { good, people } from "../../../test/support/world.ts"
 
 // A quote can arrive during review. Cancelling and planning again needs a new quote.

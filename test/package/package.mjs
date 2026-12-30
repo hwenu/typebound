@@ -19,7 +19,7 @@ try {
   writeFileSync(join(folder, "package.json"), JSON.stringify({ private: true, type: "module" }))
   run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", `./${packed.filename}`])
   assert(!existsSync(join(folder, "node_modules/convex")), "it should need nothing else")
-  cpSync(join(root, "test/fixtures/factory"), join(folder, "factory"), { recursive: true })
+  cpSync(join(root, "examples/workflow"), join(folder, "factory"), { recursive: true })
   cpSync(join(root, "test/package/package-app.ts"), join(folder, "app.ts"))
 
   const strict = {

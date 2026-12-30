@@ -23,7 +23,7 @@ import {
 } from "typebound"
 import { memory } from "typebound/memory"
 import { sqlite } from "typebound/sqlite"
-import { factory } from "../../../test/fixtures/factory/app.ts"
+import { factory } from "../../../examples/workflow/app.ts"
 import { busy, good, refusal, world } from "../../../test/support/world.ts"
 
 const folder = mkdtempSync(join(tmpdir(), "typebound-"))

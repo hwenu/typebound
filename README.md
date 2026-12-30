@@ -19,6 +19,8 @@ Local recipes use scripted model responses. The [factory guide](examples/factory
 
 ## Reference
 
+Start with [one complete workflow](examples/workflow/app.ts). Its opening function shows how the events connect tasks, runs and questions.
+
 - [Language](docs/language.md)
 - [Execution and storage](docs/how-it-works.md)
 - [Running a server](docs/running.md)

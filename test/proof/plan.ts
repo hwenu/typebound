@@ -1,7 +1,5 @@
 import { app, seconds, thing } from "typebound"
-import { factory } from "./factory/app.ts"
-import { Run } from "./factory/records.ts"
-import { run } from "./factory/things.ts"
+import { factory, Run, run } from "./factory/app.ts"
 
 /** The factory, with a deadline short enough to wait for. */
 export const quick = app({

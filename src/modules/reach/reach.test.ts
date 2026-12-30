@@ -11,7 +11,7 @@ import { http, openapi } from "typebound/http"
 import { memory } from "typebound/memory"
 import { listener } from "typebound/node"
 import { billing } from "../../../test/support/billing.ts"
-import { factory } from "../../../test/fixtures/factory/app.ts"
+import { factory } from "../../../examples/workflow/app.ts"
 import { busy, good, people, refusal, world } from "../../../test/support/world.ts"
 
 const keys: Record<string, Actor> = people

@@ -157,19 +157,8 @@ Changes nothing. The questions that need an answer. Only a manager. Finds every 
 A change to any of these has to be approved again, even when the words above stay the same.
 
 <details>
-<summary>12 files</summary>
+<summary>1 file</summary>
 
-- `app.ts` [ba55bee0]
-- `creates.ts` [46e6b8b0]
-- `errors.ts` [50184544]
-- `events.ts` [b1baaf1c]
-- `machines.ts` [1bf7fdac]
-- `operations.ts` [184878b8]
-- `outside.ts` [165a0b50]
-- `reads.ts` [a16508c4]
-- `records.ts` [7615fc10]
-- `roles.ts` [11106bb4]
-- `rules.ts` [44b1d54c]
-- `things.ts` [ffbd20d8]
+- `app.ts` [78ef2c74]
 
 </details>

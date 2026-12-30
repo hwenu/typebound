@@ -31,13 +31,13 @@ function given(fields: Fields) {
   return Object.keys(fields).length ? fieldsWords(fields) : "nothing"
 }
 
-function code(gap: Gap, primitive: string, body: string) {
+function code(gap: Gap, body: string) {
   return [
     `Put this in \`work.ts\`:`,
     [
       "```ts",
       'import type { Work } from "typebound"',
-      `import type { ${gap.part} as ${gap.part}Plan } from "./${primitive}.ts"`,
+      `import type { ${gap.part} as ${gap.part}Plan } from "./app.ts"`,
       "",
       body,
       "```",
@@ -55,11 +55,7 @@ function operationBrief(app: App, gap: Gap): string[] {
   const seen = creates ? "input, actor, now, id" : `${record.name}, input, actor, now`
   return [
     operation.does,
-    ...code(
-      gap,
-      creates ? "creates" : "operations",
-      `export const ${gap.part}: Work<typeof ${gap.part}Plan> = ({ ${seen} }) => ({ ${names} })`,
-    ),
+    ...code(gap, `export const ${gap.part}: Work<typeof ${gap.part}Plan> = ({ ${seen} }) => ({ ${names} })`),
     `Work out ${fieldsWords(fields)}.`,
     [
       `- You get \`input\`: ${given(input)}.`,
@@ -80,7 +76,6 @@ function readBrief(app: App, gap: Gap): string[] {
     does,
     ...code(
       gap,
-      "reads",
       `export const ${gap.part}: Work<typeof ${gap.part}Plan> = async ({ input, actor, now, get, find }) => ({ ${Object.keys(gives).join(", ")} })`,
     ),
     [
@@ -101,11 +96,7 @@ function outsideBrief(app: App, gap: Gap): string[] {
   )
   return [
     does,
-    ...code(
-      gap,
-      "outside",
-      [`export const ${gap.part}: Work<typeof ${gap.part}Plan> = {`, ...functions, "}"].join("\n"),
-    ),
+    ...code(gap, [`export const ${gap.part}: Work<typeof ${gap.part}Plan> = {`, ...functions, "}"].join("\n")),
     [
       `- You can see \`id\` and ${given(sent)}. Nothing else is sent outside.`,
       `- End with \`worked(${Object.keys(gives).length ? `{ ${Object.keys(gives).join(", ")} }` : ""})\`, \`refused("why")\` or \`noAnswer()\`. Say \`refused\` only when you are sure it didn't happen.`,

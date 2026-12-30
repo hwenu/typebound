@@ -1,6 +1,6 @@
 # The language
 
-Every word you can use in a plan. The examples come from [the full factory](../test/fixtures/factory).
+Every word you can use in a plan. The examples come from [the full factory](../examples/workflow).
 
 [Record](#record) · [States](#states) · [Operation](#operation) · [Role](#role) · [Error](#error) · [Event](#event) · [Outside call](#outside-call) · [Read](#read) · [Thing](#thing) · [App](#app) · [Undecided](#undecided) · [What gets checked](#what-gets-checked)
 
@@ -8,7 +8,7 @@ Every word you can use in a plan. The examples come from [the full factory](../t
 
 What a thing keeps.
 
-<!-- from: test/fixtures/factory/records.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const Run = record("run", {
   task: id("task"),
@@ -52,7 +52,7 @@ Every thing also has an `id` and a `state`. You don't declare those, and nobody 
 
 Where a thing can be, and the moves that lead out of there.
 
-<!-- from: test/fixtures/factory/machines.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const runStates = machine({
   new: { open: "starting" },
@@ -69,7 +69,7 @@ export const runStates = machine({
 
 Something somebody can ask for. `operation()` changes a thing. `create()` makes a new one, and has to say where every field comes from.
 
-<!-- from: test/fixtures/factory/operations.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const submit = operation(Run, {
   does: "Hand in the finished files.",
@@ -105,7 +105,7 @@ Prefer the first four. Every `"work"` is code that a person has to trust.
 
 ## Role
 
-<!-- from: test/fixtures/factory/roles.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 /** Does the work, one run at a time. */
 export const worker = role("worker", { agent: true })
@@ -120,14 +120,14 @@ export const worker = role("worker", { agent: true })
 
 A named no, with its details.
 
-<!-- from: test/fixtures/factory/errors.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const WroteIt = error("WroteIt", { worker: person })
 ```
 
 An error is joined to a rule with `when`. The rule sees the thing by its own name, the `input`, the `actor` and the time as `now`. It gives back `false`, or the details.
 
-<!-- from: test/fixtures/factory/rules.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const reviewerWroteIt = ({ run, actor }: Asking<typeof Run>) =>
   run.worker === actor.id && { worker: run.worker }
@@ -143,22 +143,22 @@ You never declare `NotAllowed`, `NotFound`, `WrongState`, `BadInput`, `Taken`, `
 
 A fact that is now true, named in the past tense. It carries the thing's own id, and any fields you name.
 
-<!-- from: test/fixtures/factory/events.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const RunOpened = event("RunOpened", Run, ["task", "cost"])
 ```
 
 What an event leads to is written in the app, not in the event. The two sides never know about each other.
 
-<!-- from: test/fixtures/factory/app.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
-  when: [
-    on(RunOpened, task.spend),
-    on(RunApproved, task.finish),
-    on(QuestionAsked, run.pause),
-    on(QuestionAnswered, run.resume),
-    onEach(TaskCancelled, run.stop),
-  ],
+    when: [
+      on(RunOpened, task.spend),
+      on(RunApproved, task.finish),
+      on(QuestionAsked, run.pause),
+      on(QuestionAnswered, run.resume),
+      onEach(TaskCancelled, run.stop),
+    ],
 ```
 
 - `on` does the operation once, to the thing the event points at. `RunOpened` carries a task's id, so `task.spend` knows which task.
@@ -172,7 +172,7 @@ All of it is one save. If anything it leads to says no, nothing happened.
 
 Work beyond the database: a sandbox, a model, a bank, an email.
 
-<!-- from: test/fixtures/factory/outside.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const launch = outside(Run, {
   does: "Start a sandbox for the worker.",
@@ -203,7 +203,7 @@ It needs code, because only you know your sandbox service. It can only end in on
 ```ts
 // launch.ts
 import { noAnswer, refused, worked, type Work } from "typebound"
-import type { launch as plan } from "./factory/outside.ts"
+import type { launch as plan } from "./factory/app.ts"
 
 export const launch: Work<typeof plan> = {
   async send({ sends, key, signal, traceparent }) {
@@ -228,14 +228,14 @@ Looks, and changes nothing. There are three kinds.
 
 **One thing, by its id.** Say what it `shows`:
 
-<!-- from: test/fixtures/factory/reads.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const show = read(Task, { does: "Look at one task.", who: manager, shows: ["title", "budget", "spent"] })
 ```
 
 **Every one that matches.** Add a `where`. You get the newest 200:
 
-<!-- from: test/fixtures/factory/reads.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const mine = read(Run, {
   does: "The runs that are yours to do.",
@@ -247,7 +247,7 @@ export const mine = read(Run, {
 
 **An answer that has to be worked out.** Say what it `gives`. This is a gap, so somebody writes the code:
 
-<!-- from: test/fixtures/factory/reads.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const cost = read(Run, {
   does: "What a task has cost so far, and over how many tries.",
@@ -257,7 +257,7 @@ export const cost = read(Run, {
 })
 ```
 
-<!-- from: test/fixtures/factory/work.ts -->
+<!-- from: examples/workflow/work.ts -->
 ```ts
 export const cost: Work<typeof costPlan> = async ({ input, find }) => {
   const runs = await find(Run, { task: input.task })
@@ -269,7 +269,7 @@ export const cost: Work<typeof costPlan> = async ({ input, find }) => {
 
 Puts one thing together. This is the page to read to know everything a run can do.
 
-<!-- from: test/fixtures/factory/things.ts -->
+<!-- from: examples/workflow/app.ts -->
 ```ts
 export const run = thing(Run, {
   states: runStates,
@@ -284,7 +284,7 @@ export const run = thing(Run, {
 
 ## App
 
-Every thing, and what leads to what. See [`app.ts`](../test/fixtures/factory/app.ts). An app never holds two things with the same name, and each thing is listed under its record's name.
+Every thing, and what leads to what. See [`app.ts`](../examples/workflow/app.ts). An app never holds two things with the same name, and each thing is listed under its record's name.
 
 ## Undecided
 

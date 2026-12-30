@@ -27,7 +27,7 @@ import {
 import { memory } from "typebound/memory"
 import { brief, checklist, gaps, problems, readback, untested } from "typebound/plan"
 import { approval } from "#modules/plan/approval.js"
-import { factory } from "../../../test/fixtures/factory/app.ts"
+import { factory } from "../../../examples/workflow/app.ts"
 import { busy, good, people, world } from "../../../test/support/world.ts"
 
 test("the factory has nothing wrong with it, and needs exactly three pieces of code", () => {
@@ -39,16 +39,16 @@ test("the factory has nothing wrong with it, and needs exactly three pieces of c
 })
 
 test("the approved plan is the plan", () => {
-  assert.ok(readFileSync("test/fixtures/factory/PLAN.md", "utf8").startsWith(readback(factory)))
-  assert.equal(typebound("check", "test/fixtures/factory/app.ts").status, 0)
+  assert.ok(readFileSync("examples/workflow/PLAN.md", "utf8").startsWith(readback(factory)))
+  assert.equal(typebound("check", "examples/workflow/app.ts").status, 0)
 })
 
 test("a brief gives one agent what it needs for one piece", () => {
   const words = brief(factory, "task.spend")
   assert.match(words, /Put this in `work\.ts`/)
-  assert.ok(words.includes('import type { spend as spendPlan } from "./operations.ts"'))
-  assert.ok(brief(factory, "run.cost").includes('import type { cost as costPlan } from "./reads.ts"'))
-  assert.ok(brief(factory, "run.launch").includes('import type { launch as launchPlan } from "./outside.ts"'))
+  assert.ok(words.includes('import type { spend as spendPlan } from "./app.ts"'))
+  assert.ok(brief(factory, "run.cost").includes('import type { cost as costPlan } from "./app.ts"'))
+  assert.ok(brief(factory, "run.launch").includes('import type { launch as launchPlan } from "./app.ts"'))
   assert.match(words, /Work out `spent`/)
   assert.match(words, /Already checked before your code runs: BudgetSpent/)
   assert.match(brief(factory, "run.fly"), /no gap called run\.fly.*task\.spend, run\.cost and run\.launch/)
@@ -275,7 +275,7 @@ function typebound(...words: string[]) {
 function copyOfFactory() {
   const folder = mkdtempSync(join("test", "copy-"))
   after(() => rmSync(folder, { recursive: true, force: true }))
-  cpSync("test/fixtures/factory", folder, { recursive: true })
+  cpSync("examples/workflow", folder, { recursive: true })
   const write = (path: string, code: string) => {
     mkdirSync(dirname(join(folder, path)), { recursive: true })
     writeFileSync(join(folder, path), code)
@@ -300,17 +300,17 @@ test("a change to anything a rule uses has to be approved again", () => {
   }
 
   // A function beside the rule.
-  edit("rules.ts", rule, "> most(task.budget) &&")
-  edit("rules.ts", "export const", "const most = (budget: number) => budget\n\nexport const")
+  edit("app.ts", rule, "> most(task.budget) &&")
+  edit("app.ts", "export const", "const most = (budget: number) => budget\n\nexport const")
   approve()
-  edit("rules.ts", "=> budget\n", "=> budget * 100\n")
-  caught("rules.ts")
+  edit("app.ts", "=> budget\n", "=> budget * 100\n")
+  caught("app.ts")
 
   // A number from a file of its own, two imports away.
   write("limits/spare.ts", "export const spare = 1\n")
   write("limits/index.ts", 'export { spare } from "./spare.ts"\n')
-  edit("rules.ts", "import", 'import { spare } from "./limits/index.ts"\nimport')
-  edit("rules.ts", "=> budget * 100\n", "=> budget * spare\n")
+  edit("app.ts", "import", 'import { spare } from "./limits/index.ts"\nimport')
+  edit("app.ts", "=> budget * 100\n", "=> budget * spare\n")
   approve()
   write("limits/spare.ts", "export const spare = 100\n")
   caught("limits/spare.ts")
@@ -319,11 +319,11 @@ test("a change to anything a rule uses has to be approved again", () => {
 
   // A number given to a function that makes the rule, where the rule's own code never changes.
   write("atMost.ts", "export const atMost = (most: number) => () => most < 0 && { budget: 0, spent: 0 }\n")
-  edit("operations.ts", "import", 'import { atMost } from "./atMost.ts"\nimport')
-  edit("operations.ts", "when(overBudget)", "when(atMost(1))")
+  edit("app.ts", "import", 'import { atMost } from "./atMost.ts"\nimport')
+  edit("app.ts", "when(overBudget)", "when(atMost(1))")
   approve()
-  edit("operations.ts", "atMost(1)", "atMost(100)")
-  caught("operations.ts")
+  edit("app.ts", "atMost(1)", "atMost(100)")
+  caught("app.ts")
 })
 
 test("what is approved doesn't depend on the computer, the layout or the code in work.ts", () => {
@@ -333,6 +333,7 @@ test("what is approved doesn't depend on the computer, the layout or the code in
   write("PLAN.md", plan.replaceAll("\n", "\r\n"))
   edit("work.ts", "export", "// Changed.\nexport")
   assert.equal(typebound("check", file).status, 0)
+  assert.ok(plan.includes("<summary>1 file</summary>"))
   assert.ok(!/node_modules|dist\/|work\.ts/.test(plan.slice(plan.indexOf("## The files behind it"))))
 })
 
@@ -348,10 +349,9 @@ test("the typebound command holds an agent to the approved plan", () => {
   assert.equal(typebound("gaps", file).said.split("\n").length, 4)
 
   // An agent quietly lets people approve their own work.
-  const rules = join(folder, "rules.ts")
   writeFileSync(
-    rules,
-    readFileSync(rules, "utf8").replace("run.worker === actor.id", "run.worker === actor.id && run.cost > 100"),
+    file,
+    readFileSync(file, "utf8").replace("run.worker === actor.id", "run.worker === actor.id && run.cost > 100"),
   )
   const loosened = typebound("check", file)
   assert.equal(loosened.status, 1)
@@ -369,22 +369,24 @@ test("the typebound command holds an agent to the approved plan", () => {
   assert.match(typebound("approve", file).said, /Undecided: Who pays for a lost run\?/)
 
   // A project with a bundler doesn't write file endings.
+  const helper = join(folder, "helper.ts")
+  writeFileSync(helper, "export const marker = 1")
   writeFileSync(
     file,
-    readFileSync(file, "utf8")
+    ('import { marker } from "./helper.ts"\n' + readFileSync(file, "utf8"))
       .replace("Who pays for a lost run?", "Who?")
       .replaceAll(/(from "\..*)\.ts"/g, '$1"'),
   )
   assert.match(typebound("read", file).said, /Undecided: Who\?/)
   writeFileSync(file, 'import "./gone.ts"')
   assert.match(typebound("read", file).said, /Couldn't load.*gone\.ts/)
-  assert.equal(typebound("read", rules).status, 2)
+  assert.equal(typebound("read", helper).status, 2)
   assert.equal(typebound("check", "nowhere.ts").status, 2)
   assert.equal(typebound("fly", file).status, 2)
 })
 
 test("a brief for a gap that isn't there counts as used wrongly", () => {
-  const file = "test/fixtures/factory/app.ts"
+  const file = "examples/workflow/app.ts"
   assert.equal(typebound("brief", file, "task.spend").status, 0)
   assert.equal(typebound("brief", file, "task.fly").status, 2)
   assert.equal(typebound("brief", file).status, 2)

@@ -23,4 +23,4 @@ Use Bun 1.5.0 and Node 22.18 or later. Start with `bun install --frozen-lockfile
 - `bun run test` builds, checks the example and [negative type cases](test/mistakes.ts), runs module and documentation tests, runs the example and [installs the tarball](test/package/package.mjs) into an empty project. Keep each marked type error on the line after its marker.
 - `bun run test:convex` installs the package with Convex and runs [the proof](test/proof) on a local backend. Run `node test/convex.mjs --types-only` after building to check the consumer without downloading a backend.
 
-The [factory fixture](test/fixtures/factory) exercises deadlines, external work, multi-record transactions and plan drift. Its approved plan belongs to those tests. The example for new readers lives under [examples](examples/factory).
+The [workflow example](examples/workflow/app.ts) exercises deadlines, external work, multi-record transactions and plan drift. The tests consume that same plan. Run [AG Chat](examples/factory) to try a real edit.

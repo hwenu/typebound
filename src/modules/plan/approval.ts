@@ -16,7 +16,7 @@ export function approval(words: string, sources: readonly Source[]): string {
     words.trimEnd(),
     heading,
     "A change to any of these has to be approved again, even when the words above stay the same.",
-    `<details>\n<summary>${files.length} files</summary>`,
+    `<details>\n<summary>${files.length} ${files.length === 1 ? "file" : "files"}</summary>`,
     files.join("\n"),
     "</details>\n",
   ].join("\n\n")

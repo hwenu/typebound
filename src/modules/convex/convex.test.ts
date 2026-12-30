@@ -7,13 +7,13 @@ import { ConvexError } from "convex/values"
 import { convexTest } from "convex-test"
 import { noAnswer } from "typebound"
 import { serve } from "typebound/convex"
-import { factory } from "../../../test/fixtures/factory/app.ts"
+import { factory } from "../../../examples/workflow/app.ts"
 
 // The proof app needs the factory beside it. Inside the repository, so the copy can still import typebound.
 const folder = mkdtempSync(join(import.meta.dirname, "../../../test/copy-"))
 after(() => rmSync(folder, { recursive: true, force: true }))
 cpSync("test/proof", folder, { recursive: true })
-cpSync("test/fixtures/factory", join(folder, "factory"), { recursive: true })
+cpSync("examples/workflow", join(folder, "factory"), { recursive: true })
 
 // The pretend Convex keeps scheduled work in timers. Don't wait ten minutes for the ones that no longer matter.
 const later = globalThis.setTimeout

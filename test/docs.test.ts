@@ -27,7 +27,7 @@ for (const [page, folder] of folders) {
   const blocks = blocksIn(page)
   // The deeper pages carry on from the full example.
   if (page !== "README.md" && page !== "docs/tutorial.md")
-    cpSync("test/fixtures/factory", join(folder, "factory"), { recursive: true })
+    cpSync("examples/workflow", join(folder, "factory"), { recursive: true })
   const files = writeFiles(blocks, folder)
 
   test(`${page}: every piece of code is a file here, or copied from the example`, () => {

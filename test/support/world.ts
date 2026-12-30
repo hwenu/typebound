@@ -1,8 +1,8 @@
 import { start, type Actor } from "typebound"
 import { memory } from "typebound/memory"
 import { collect, metrics } from "typebound/signals"
-import { factory } from "../fixtures/factory/app.ts"
-import { cost, launch, spend } from "../fixtures/factory/work.ts"
+import { factory } from "../../examples/workflow/app.ts"
+import { cost, launch, spend } from "../../examples/workflow/work.ts"
 
 type Store = Parameters<typeof start<typeof factory>>[1]["store"]
 type Work = Parameters<typeof start<typeof factory>>[1]["work"]

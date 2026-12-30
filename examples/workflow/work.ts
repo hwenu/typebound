@@ -1,8 +1,5 @@
 import { noAnswer, refused, type Work, worked } from "typebound"
-import type { spend as spendPlan } from "./operations.ts"
-import type { launch as launchPlan } from "./outside.ts"
-import type { cost as costPlan } from "./reads.ts"
-import { Run } from "./records.ts"
+import { Run, type spend as spendPlan, type launch as launchPlan, type cost as costPlan } from "./app.ts"
 
 export const spend: Work<typeof spendPlan> = ({ task, input }) => ({ spent: task.spent + input.cost })
 
