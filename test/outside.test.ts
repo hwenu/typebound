@@ -1,8 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { hours, minutes, noAnswer, seconds, worked } from "typebound"
-import { audit } from "typebound/signals"
-import { good, refusal, world } from "./support/world.ts"
+import { app, hours, integer, logged, minutes, noAnswer, outside, seconds, start, thing, worked } from "typebound"
+import { memory } from "typebound/memory"
+import { audit, collect, metrics } from "typebound/signals"
+import { TaskPlanned } from "../examples/factory/task/events.ts"
+import { Task } from "../examples/factory/task/record.ts"
+import { task } from "../examples/factory/task/task.ts"
+import { spend } from "../examples/factory/task/work/spend.ts"
+import { good, people, refusal, world } from "./support/world.ts"
 
 type World = ReturnType<typeof world>
 
@@ -107,6 +112,73 @@ test("a worker that goes quiet after sending doesn't cause a second send", async
   await slow
   assert.equal(await stateOf(w, run), "working")
   assert.deepEqual(calls, ["send", "look"])
+  await agrees(w)
+})
+
+test("a worker returning after a successful lookup doesn't charge the task twice", async () => {
+  const quote = outside(Task, {
+    does: "Find the cost of a task.",
+    after: TaskPlanned,
+    gives: { cost: logged(integer) },
+    within: minutes(1),
+    ifUnsure: "look",
+    worked: task.spend,
+    refused: task.finish,
+    noAnswer: task.finish,
+  })
+  const billing = app({
+    name: "billing",
+    things: { task: thing(Task, { ...task.about, outside: { quote } }) },
+  })
+  const signals = collect()
+  const numbers = metrics()
+  let now = 0
+  async function send() {
+    // Let a second worker recover the call before the first gets its reply.
+    now += minutes(2)
+    await live.tick()
+    return worked({ cost: 100 })
+  }
+  const live = start(billing, {
+    store: memory(),
+    clock: () => now,
+    telemetry: [signals, numbers],
+    work: { task: { spend, quote: { send, look: async () => worked({ cost: 100 }) } } },
+  })
+  const ada = live.as(people.ada)
+  const { id } = good(await ada.task.plan({ title: "Add search", budget: 500 }))
+  await live.tick()
+  assert.equal(good(await ada.task.show(id)).spent, 100)
+  assert.deepEqual(
+    signals.events.filter((event) => event.kind === "outside").map(({ tries, repeat }) => [tries, repeat]),
+    [
+      [2, false],
+      [1, true],
+    ],
+  )
+  assert.deepEqual(numbers.read().totals, [{ name: "task.quote", field: "cost", total: 100 }])
+  assert.deepEqual(await audit({ live, signals, metrics: numbers }), [])
+})
+
+test("a worker returning with no answer can't shorten the next worker's wait", async () => {
+  let looks = 0
+  const w = world({
+    launch: {
+      async send() {
+        w.wait(minutes(11))
+        await w.live.tick()
+        return noAnswer()
+      },
+      look: async () => (++looks === 1 ? noAnswer() : worked({ sandbox: "box-1" })),
+    },
+  })
+  const { run } = await opened(w)
+  await w.live.tick()
+  w.wait(seconds(5))
+  assert.equal(await w.live.tick(), 0)
+  w.wait(seconds(25))
+  assert.equal(await w.live.tick(), 1)
+  assert.equal(await stateOf(w, run), "working")
   await agrees(w)
 })
 

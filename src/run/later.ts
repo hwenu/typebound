@@ -170,8 +170,13 @@ async function land(
   return engine.store.transaction(async (tx) => {
     const changes = draft(tx)
     const row = await changes.get(laterTable, job.id)
+    // Only the worker that last took the call can finish it or set the next wait.
+    if (!row || row["tries"] !== job.tries) {
+      const outcome = waited === undefined ? answer : "unsure"
+      return { value: undefined, result: { outcome, group: "outside", repeat: true, logged } satisfies Result }
+    }
     if (waited !== undefined) {
-      if (row) await changes.put(laterTable, { ...row, at: engine.clock() + waited })
+      await changes.put(laterTable, { ...row, at: engine.clock() + waited })
       await changes.save()
       return { value: undefined, result: { outcome: "unsure", group: "outside", logged } satisfies Result }
     }
