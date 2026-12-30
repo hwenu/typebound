@@ -129,12 +129,7 @@ function object(properties: Record<string, unknown>) {
 }
 
 function propertiesOf(fields: Fields): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(fields).map(([name, field]) => {
-      const inner = Object(schema({ [name]: field })["properties"])[name]
-      return [name, field.optional ? { anyOf: [inner, { type: "null" }] } : inner]
-    }),
-  )
+  return schema(fields, "output").properties
 }
 
 function thingSchema(shown: Fields) {

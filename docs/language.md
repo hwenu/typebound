@@ -42,6 +42,10 @@ You can wrap a field to say more about it:
 | `logged(field)` | Safe to put in telemetry. Every other field stays out |
 | `described(field, "…")` | A note that agents, the command line and the plan all show |
 
+`list(optional(text))` requires a list and lets any item be `null`, as in `["first", null]`.
+With `optional(list(text))`, you can leave out the list or send `null`, but every item must be text.
+An optional field you leave out comes back as `null`, even inside a group.
+
 Every thing also has an `id` and a `state`. You don't declare those, and nobody can set them by hand.
 
 ## States

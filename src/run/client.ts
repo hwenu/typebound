@@ -1,5 +1,5 @@
 import type { App, Link } from "../language/app.js"
-import type { Fields, InputOf, Marked, Required, Values } from "../language/fields.js"
+import type { ClientInput, Fields, Marked, Required, Values } from "../language/fields.js"
 import type { TermsOf } from "../language/operation.js"
 import type { ReadTermsOf } from "../language/read.js"
 import type { RecordOf, RowOf } from "../language/record.js"
@@ -26,8 +26,8 @@ type Flat<T> = { [K in keyof T]: T[K] } & {}
 type FieldsOf<R> = R extends RecordOf<string, infer F> ? F : never
 type Nothing = Readonly<Record<string, never>>
 type Takes<I extends Fields, O> = [Required<I>] extends [never]
-  ? [input?: [keyof I] extends [never] ? Nothing : InputOf<I>, options?: O]
-  : [input: InputOf<I>, options?: O]
+  ? [input?: [keyof I] extends [never] ? Nothing : ClientInput<I>, options?: O]
+  : [input: ClientInput<I>, options?: O]
 type MayBeBad<I> = [keyof I] extends [never] ? never : BadInput
 
 // Follow "when this happens, do that" to collect the errors of everything an operation sets off.
