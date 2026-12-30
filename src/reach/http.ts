@@ -1,14 +1,14 @@
 import { schema, type Fields } from "../language/fields.js"
 import type { App } from "../language/app.js"
-import type { Actor } from "../language/role.js"
 import { errorsOf, layout, type Step } from "../plan/layout.js"
 import type { Answer } from "../run/answers.js"
 import type { Live } from "../run/start.js"
+import { whoAsks, type Who } from "./who.js"
 
-type Asks = Pick<Live<unknown>, "ask">
+type Running = Pick<Live<unknown>, "ask" | "engine">
 type Settings = {
   /** Work out who is asking from the request: a session, a key, a token. Give back null for a stranger. */
-  readonly who: (request: Request) => Actor | null | Promise<Actor | null>
+  readonly who: Who
 }
 
 const statuses: { readonly [tag: string]: number } = {
@@ -23,10 +23,10 @@ const statuses: { readonly [tag: string]: number } = {
 }
 
 /** Everything over HTTP, for any host that takes a Request and gives back a Response. */
-export function http(live: Asks, { who }: Settings): (request: Request) => Promise<Response> {
+export function http(live: Running, { who }: Settings): (request: Request) => Promise<Response> {
   return async (request) => {
     if (request.method !== "POST") return answerWith({ ok: false, error: { tag: "BadInput", problems: [{ field: "method", needs: "to be POST" }] } })
-    const actor = await who(request)
+    const actor = await whoAsks(live, who, request)
     if (!actor) return answerWith({ ok: false, error: { tag: "NotSignedIn" } })
     const body = await bodyOf(request)
     if (!body) return answerWith({ ok: false, error: { tag: "BadInput", problems: [{ field: "body", needs: "to be a JSON object" }] } })

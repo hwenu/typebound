@@ -1,6 +1,6 @@
 import type { App } from "../language/app.js"
 import type { Parts } from "../language/thing.js"
-import { errorsOf, layout, type Call, type Layout, type Step } from "./layout.js"
+import { errorsOf, layout, movedOn, type Call, type Layout, type Step } from "./layout.js"
 import { problems, reachable } from "./problems.js"
 import { duration, fieldsWords, listed, mark, setWords, whoWords } from "./words.js"
 
@@ -46,7 +46,7 @@ function thingWords(plan: Layout, name: string, parts: Parts): string[] {
       ...deadlines.map(({ state, after, step }) => `After ${duration(after)} in ${state}: ${step.name}.`),
     ].join(" "),
     ...steps.map(stepWords),
-    ...calls.map(callWords),
+    ...calls.map((call) => callWords(plan, call)),
     ...reads.map(({ name, read }) => {
       const gives = read.answer === "worked out" ? `Gives ${fieldsWords(read.gives)}, worked out **by code**.` : `Shows ${listed(read.shows.map((field) => `\`${field}\``))}.`
       return paragraph(`### ${name}`, "Changes nothing.", read.does, whoWords(read.who), asks(read.input), whereWords(read.where), gives)
@@ -93,8 +93,10 @@ function stepWords(step: Step): string {
   )
 }
 
-function callWords({ name, outside, worked, refused, noAnswer }: Call): string {
+function callWords(plan: Layout, call: Call): string {
+  const { name, thing, outside, worked, refused, noAnswer } = call
   const unsure = outside.ifUnsure === "look" ? "looks up what happened and never sends twice" : "sends the same key again"
+  const late = movedOn(plan, call)
   return paragraph(
     `### ${name}`,
     "Talks to the outside world.",
@@ -103,7 +105,8 @@ function callWords({ name, outside, worked, refused, noAnswer }: Call): string {
     outside.sends.length ? `It sees only ${listed(outside.sends.map((field) => `\`${field}\``))}.` : "It sees only the id.",
     Object.keys(outside.gives).length ? `It gives back ${fieldsWords(outside.gives)}.` : "",
     `Worked: ${worked.name}. Refused: ${refused.name}. No answer: ${noAnswer.name}.`,
-    `After ${duration(outside.within)} without an answer it ${unsure}.`,
+    `After ${duration(outside.within)} without an answer it ${unsure}. If it still can't tell after five more tries, that counts as no answer.`,
+    late.length ? `If the ${thing} is ${listed(late, "or")} by the time it answers, the answer is saved in the history and nothing moves.` : "",
   )
 }
 

@@ -150,3 +150,21 @@ export function setOffBy(step: Step, seen = new Set<Step>()): Step[] {
 export function errorsOf(step: Step): { error: ErrorOf; from: Step }[] {
   return [step, ...setOffBy(step)].flatMap((from) => from.operation.refuse.map(({ error }) => ({ error, from })))
 }
+
+/** The states a thing can have moved on to while an outside call is still running. */
+export function movedOn({ steps, things }: Layout, { name, thing, outside, worked }: Call): string[] {
+  const starts = [...steps.values()].filter((step) => step.operation.emits === outside.after)
+  const reached = new Set(starts.flatMap((step) => [...step.arrows.values()]))
+  const moves = [...steps.values()].filter((step) => step.thing === thing && !onlyFrom(step, name))
+  for (const state of reached)
+    for (const step of moves) {
+      const to = step.arrows.get(state)
+      if (to !== undefined) reached.add(to)
+    }
+  return Object.keys(things.get(thing)?.states ?? {}).filter((state) => reached.has(state) && !worked.arrows.has(state))
+}
+
+/** A move only this call can make can't happen while it is still running. */
+function onlyFrom({ operation, causes }: Step, call: string) {
+  return operation.who.every(({ role }) => role === "system") && causes.every((cause) => cause === call)
+}

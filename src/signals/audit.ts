@@ -1,6 +1,7 @@
 import type { Entry, Live } from "../run/start.js"
 import { historyTable } from "../stores/store.js"
 import type { Collected } from "./collect.js"
+import type { WideEvent } from "./signal.js"
 import type { Metrics } from "./metrics.js"
 
 type Evidence = {
@@ -67,13 +68,16 @@ function metricsAgree(events: Signals["events"], metrics: Metrics): string[] {
   })
 }
 
+function savedBy({ kind, name, outcome, event, then, could, repeat }: WideEvent): readonly string[] {
+  if (could || repeat) return []
+  // An answer that came too late moves nothing, but it is still written down.
+  if (kind === "outside") return event === null && !["unsure", "Broken"].includes(outcome) ? [name] : then
+  return event === null ? [] : [name, ...then]
+}
+
 /** What was saved is the truth. Every success has exactly its own entries, and a refusal has none. */
 function historyAgrees(events: Signals["events"], saved: readonly Saved[]): string[] {
-  const expected = events.flatMap((event) => {
-    if (event.could || event.repeat || event.event === null) return []
-    const own = event.kind === "outside" ? [] : [event.name]
-    return [...own, ...event.then].map((operation) => `${operation} in trace ${event.trace}`)
-  })
+  const expected = events.flatMap((event) => savedBy(event).map((operation) => `${operation} in trace ${event.trace}`))
   const actual = saved.map(({ operation, trace }) => `${operation} in trace ${trace}`)
   return [...new Set([...expected, ...actual])].flatMap((key) => {
     const told = expected.filter((one) => one === key).length

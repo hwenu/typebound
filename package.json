@@ -18,6 +18,34 @@
     "./memory": {
       "types": "./dist/stores/memory.d.ts",
       "import": "./dist/stores/memory.js"
+    },
+    "./sqlite": {
+      "types": "./dist/stores/sqlite.d.ts",
+      "import": "./dist/stores/sqlite.js"
+    },
+    "./http": {
+      "types": "./dist/reach/http.d.ts",
+      "import": "./dist/reach/http.js"
+    },
+    "./client": {
+      "types": "./dist/reach/client.d.ts",
+      "import": "./dist/reach/client.js"
+    },
+    "./cli": {
+      "types": "./dist/reach/cli.d.ts",
+      "import": "./dist/reach/cli.js"
+    },
+    "./agents": {
+      "types": "./dist/reach/agents.d.ts",
+      "import": "./dist/reach/agents.js"
+    },
+    "./signals": {
+      "types": "./dist/signals/index.d.ts",
+      "import": "./dist/signals/index.js"
+    },
+    "./plan": {
+      "types": "./dist/plan/index.d.ts",
+      "import": "./dist/plan/index.js"
     }
   },
   "scripts": {
@@ -41,5 +69,8 @@
     "convex": "1.52.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3"
+  },
+  "bin": {
+    "typebound": "./dist/bin.js"
   }
 }

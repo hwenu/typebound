@@ -4,6 +4,7 @@ import type { Actor, Role } from "../language/role.js"
 import { errorsOf, layout, type Step } from "../plan/layout.js"
 import type { Answer } from "../run/answers.js"
 import type { Live } from "../run/start.js"
+import { whoAsks, type Who } from "./who.js"
 
 type Running = Pick<Live, "app" | "ask">
 /** One tool, in the shape model providers and MCP both use. */
@@ -90,10 +91,10 @@ export async function mcpMessage(live: Running, actor: Actor, message: unknown, 
 }
 
 /** An MCP server over HTTP. The key an agent connects with decides its role, never the agent itself. */
-export function mcp(live: Running, { who }: { who: (request: Request) => Actor | null | Promise<Actor | null> }): (request: Request) => Promise<Response> {
+export function mcp(live: Running & Pick<Live, "engine">, { who }: { readonly who: Who }): (request: Request) => Promise<Response> {
   return async (request) => {
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } })
-    const actor = await who(request)
+    const actor = await whoAsks(live, who, request)
     if (!actor) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Not signed in" } }, { status: 401 })
     const message: unknown = await request.json().catch(() => undefined)
     if (message === undefined || Array.isArray(message))

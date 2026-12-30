@@ -2,8 +2,8 @@ import { loggedOnly, parse } from "../language/fields.js"
 import type { Actor } from "../language/role.js"
 import type { Call, Step } from "../plan/layout.js"
 import { spanId, traceId, traceparent } from "../signals/signal.js"
-import { laterTable, type Row, type Transaction } from "../stores/store.js"
-import { draft } from "./draft.js"
+import { historyTable, laterTable, type Row, type Transaction } from "../stores/store.js"
+import { draft, type Draft } from "./draft.js"
 import { observed, type Engine, type Result } from "./engine.js"
 import { perform, visible, type Moved, type Refused } from "./perform.js"
 import type { Trail } from "./trail.js"
@@ -158,11 +158,44 @@ async function land(engine: Engine, call: Call, job: Job, { ending }: Made, acto
     const step = answer === "worked" ? call.worked : answer === "refused" ? call.refused : call.noAnswer
     const given = { ...(gives?.ok && gives.value), ...(ending.ending === "refused" && { why: ending.why }) }
     const done = await causedMove(engine, step, job.sends.id, given, { because: job.name, actor, changes, trail, span })
-    return { value: undefined, result: { ...caused(step, done), outcome: answer, group: answer === "worked" ? "done" : "outside", logged } satisfies Result }
+    if (!done.ok) await keepLateAnswer(engine, call, job, answer, given, changes)
+    await save(changes, trail, span)
+    const group = answer === "worked" && done.ok ? "done" : "outside"
+    return { value: undefined, result: { ...caused(step, done), outcome: answer, group, logged } satisfies Result }
   })
 }
 
-type Cause = { because: string; actor: Actor; changes: ReturnType<typeof draft>; trail: Trail; span: string }
+/** The thing moved on before the answer came. Nothing moves, but what happened outside is still written down. */
+async function keepLateAnswer({ clock, ids }: Engine, call: Call, job: Job, answer: string, given: object, changes: Draft) {
+  const row = await changes.get(call.thing, job.sends.id)
+  const state = String(row?.["state"] ?? "gone")
+  const version = Number(row?.["version"] ?? 0) + 1
+  if (row) await changes.put(call.thing, { ...row, version })
+  await changes.put(historyTable, {
+    id: ids(),
+    scope: job.scope,
+    at: clock(),
+    by: "system",
+    operation: job.name,
+    thing: call.thing,
+    subject: job.sends.id,
+    from: state,
+    to: state,
+    event: answer,
+    because: "it moved on first",
+    changed: given,
+    version,
+    trace: job.trace,
+    request: null,
+    terms: null,
+  })
+}
+
+function save(changes: Draft, trail: Trail, span: string) {
+  return trail.time("save", "client", span, changes.save, () => "done")
+}
+
+type Cause = { because: string; actor: Actor; changes: Draft; trail: Trail; span: string }
 
 /** Make a move nobody asked for. If it is refused, nothing it did is kept, but the job is still over. */
 async function causedMove(engine: Engine, step: Step, id: string, given: object, cause: Cause): Promise<Moved | Refused> {
@@ -179,7 +212,6 @@ async function causedMove(engine: Engine, step: Step, id: string, given: object,
     (result) => (result.ok ? "done" : result.error.tag),
   )
   if (done.ok) await attempt.save()
-  await trail.time("save", "client", span, changes.save, () => "done")
   return done
 }
 
@@ -213,6 +245,7 @@ async function timeUp(engine: Engine, row: Row): Promise<void> {
         return { value: undefined, result: { outcome: "WrongState", because: "it moved on first" } }
       }
       const done = await causedMove(engine, step, id, {}, { because: `time ran out in ${String(subject?.["state"])}`, actor, changes, trail, span })
+      await save(changes, trail, span)
       const { then = [], ...result } = caused(step, done)
       return { value: undefined, result: { ...result, then: then.slice(1), outcome: done.ok ? "done" : done.error.tag } }
     }), () => undefined)
