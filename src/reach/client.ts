@@ -20,7 +20,14 @@ export type Remote = (sent: Sent) => Promise<Answer>
 const pauses = [200, 1_000]
 
 /** Ask over the network. Tries again with the same request id, so a retry never does something twice. */
-export function remote({ url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings): Remote {
+export function remote(settings: Settings): Remote {
+  return overHttp(settings)
+}
+
+function overHttp(
+  { url, key, headers = {}, within = 30_000, fetch: send = fetch }: Settings,
+  accepts: (answer: Answer, sent: Sent) => boolean = () => true,
+): Remote {
   const address = addressOf(url, send)
 
   async function attempt(
@@ -52,7 +59,7 @@ export function remote({ url, key, headers = {}, within = 30_000, fetch: send = 
     for (const pause of [0, ...pauses]) {
       if (pause) await new Promise((resolve) => setTimeout(resolve, pause))
       const answer = await attempt(sent, request)
-      if (answer) return answer
+      if (answer && accepts(answer, sent)) return answer
     }
     return { ok: false, error: { tag: "NoAnswer", request } }
   }
@@ -80,14 +87,24 @@ function isAnswer(raw: unknown): raw is Answer {
   return ok === true || (ok === false && typeof Object(error).tag === "string")
 }
 
+function isClientAnswer(answer: Answer, { id = null, request = null }: Sent): boolean {
+  // Only operations take a request id in the typed SDK. Without either id, the call could
+  // be a computed read that gives back no fields.
+  if (!answer.ok || (id === null && request === null)) return true
+  return typeof answer.id === "string" && typeof answer.state === "string"
+}
+
 /**
  * The SDK. `connect<typeof factory>({ url, key })` has every operation, input and error typed
- * from the plan, and pulls none of the plan's code into your bundle. Give it a function instead
- * of a url to send requests your own way.
+ * from the plan, and pulls none of the plan's code into your bundle.
+ *
+ * When you supply a record id or a request id, HTTP retries a success missing a string id or state.
+ * The SDK relies on the server for fields from the plan. If you supply a function instead of a URL,
+ * it must return the complete answer.
  */
 export function connect<A>(settings: Settings | Remote): Client<A, NotSignedIn | NoAnswer>
 export function connect(settings: Settings | Remote): object {
-  const ask = typeof settings === "function" ? settings : remote(settings)
+  const ask = typeof settings === "function" ? settings : overHttp(settings, isClientAnswer)
   const things = (could: boolean): object =>
     named((thing) =>
       could || thing !== "could" ? named((part) => call(ask, `${thing}.${part}`, could)) : things(true),
