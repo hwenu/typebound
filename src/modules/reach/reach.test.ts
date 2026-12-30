@@ -3,12 +3,14 @@ import { after, before, test } from "node:test"
 import { Agent, createServer, request as send, type Server } from "node:http"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
-import { match, type Actor } from "typebound"
+import { match, start, type Actor } from "typebound"
 import { mcp, tools, useTool } from "typebound/agents"
 import { commandLine } from "typebound/cli"
 import { connect, remote } from "typebound/client"
 import { http, openapi } from "typebound/http"
+import { memory } from "typebound/memory"
 import { listener } from "typebound/node"
+import { billing } from "../../../test/support/billing.ts"
 import { factory } from "../../../test/fixtures/factory/factory.ts"
 import { busy, good, people, refusal, world } from "../../../test/support/world.ts"
 
@@ -70,6 +72,19 @@ test("the SDK does everything the app does, with the same types", async () => {
     NoAnswer: () => "",
   })
   assert.equal(said, "approved")
+})
+
+test("the SDK keeps null list items in place and reads omitted fields as null", async () => {
+  const actor = { id: "clerk", roles: ["clerk"] }
+  const live = start(billing, { store: memory() })
+  const handle = http(live, { who: () => actor })
+  const { invoice } = connect<typeof billing>({ url, fetch: (input, init) => handle(new Request(input, init)) })
+  const { id } = good(await invoice.draft({ notes: ["first", null], lines: [null, { tags: ["new"] }] }))
+  const shown = good(await invoice.show(id))
+  assert.deepEqual(shown.notes, ["first", null])
+  assert.deepEqual(shown.lines, [null, { tags: ["new"], notes: null }])
+  const bad = await live.ask({ name: "invoice.draft", actor, input: { notes: [], lines: [{ tags: [null] }] } })
+  assert.deepEqual(refusal(bad), { tag: "BadInput", problems: [{ field: "lines[0].tags[0]", needs: "text" }] })
 })
 
 test("a dropped connection is tried again, and still happens once", async () => {
@@ -302,4 +317,33 @@ test("the OpenAPI file describes every operation people can ask for, and its err
     said.map((one: any) => one.properties.tag.const),
     ["BudgetSpent"],
   )
+})
+
+test("OpenAPI and agent tools distinguish optional lists, items and group fields", () => {
+  const { paths }: any = openapi(billing)
+  const input = paths["/invoice/draft"].post.requestBody.content["application/json"].schema.properties.input
+  const output = paths["/invoice/show"].post.responses[200].content["application/json"].schema
+  const draft = tools(billing, { id: "clerk", roles: ["clerk"] }).find(({ name }) => name === "invoice_draft")
+  assert.deepEqual(draft?.inputSchema, input)
+  assert.deepEqual(input.required, ["notes"])
+  assert.ok(output.required.includes("lines"))
+
+  const word = { type: "string", minLength: 1 }
+  const empty = { type: "null" }
+  const notes = { type: "array", items: { anyOf: [word, empty] } }
+  for (const [schema, required] of [
+    [input, ["tags"]],
+    [output, ["tags", "notes"]],
+  ]) {
+    const { properties } = schema
+    assert.deepEqual(properties.notes, notes)
+    const [lines, noLines] = properties.lines.anyOf
+    assert.deepEqual(noLines, empty)
+    assert.equal(lines.type, "array")
+    const [line, noLine] = lines.items.anyOf
+    assert.deepEqual(noLine, empty)
+    assert.deepEqual(line.required, required)
+    assert.deepEqual(line.properties.tags, { type: "array", items: word })
+    assert.deepEqual(line.properties.notes, { anyOf: [notes, empty] })
+  }
 })

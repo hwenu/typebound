@@ -12,10 +12,10 @@ export type Kind =
   | "id"
 
 /**
- * One field. `Value` is what TypeScript sees. `Mark` remembers how it was described,
- * so the plan can check that an id points at the right thing.
+ * One field. `Value` is what is stored. `Input` can leave out optional fields in a group.
+ * `Mark` remembers how it was described, so the plan can check that an id points at the right thing.
  */
-export type Field<Value = unknown, Mark extends string = string> = {
+export type Field<Value = unknown, Mark extends string = string, Input = Value> = {
   readonly kind: Kind
   readonly optional?: true
   readonly unique?: true
@@ -25,16 +25,13 @@ export type Field<Value = unknown, Mark extends string = string> = {
   readonly of?: Field
   readonly fields?: Fields
   readonly thing?: string
-  readonly "~"?: { value: Value; mark: Mark }
+  readonly "~"?: { value: Value; mark: Mark; input: Input }
 }
 export type Fields = { readonly [name: string]: Field }
 
-export type ValueOf<F> = F extends { readonly "~"?: { value: infer V; mark: infer M } }
-  ? "optional" extends M
-    ? V | null
-    : V
-  : never
-type MarkOf<F> = F extends { readonly "~"?: { value: unknown; mark: infer M } } ? M : never
+export type ValueOf<F> = F extends Field<infer V, string, unknown> ? V : never
+type InputValue<F> = F extends Field<unknown, string, infer I> ? I : never
+type MarkOf<F> = F extends Field<unknown, infer M> ? M : never
 
 /** The names of the fields that carry a mark, such as every id of a task. */
 export type Marked<F, M extends string> = {
@@ -46,10 +43,13 @@ export type Required<F> = Exclude<keyof F & string, Marked<F, "optional">>
 type Flat<T> = { [K in keyof T]: T[K] } & {}
 /** Every field, as it is stored. An optional field that is empty is null. */
 export type Values<F extends Fields> = Flat<{ readonly [K in keyof F]: ValueOf<F[K]> }>
-/** Every field, as a caller sends it. Optional fields can be left out. */
-export type InputOf<F extends Fields> = Flat<
-  { readonly [K in Required<F>]: ValueOf<F[K]> } & { readonly [K in Marked<F, "optional">]?: ValueOf<F[K]> }
+type WithOptionalFields<F extends Fields, V extends Record<keyof F, unknown>> = Flat<
+  Pick<V, Required<F>> & Partial<Pick<V, Marked<F, "optional">>>
 >
+/** A step can supply another step's input directly. Its groups already have every field. */
+export type InputOf<F extends Fields> = WithOptionalFields<F, Values<F>>
+/** Parsing fills in missing optional fields, even inside groups and lists. */
+export type ClientInput<F extends Fields> = WithOptionalFields<F, { readonly [K in keyof F]: InputValue<F[K]> }>
 
 /** Words. Blank text is refused: use optional(text) when it can be empty. */
 export const text: Field<string, "text"> = { kind: "text" }
@@ -70,35 +70,38 @@ export function choice<const C extends readonly [string, ...string[]]>(...choice
   return { kind: "choice", choices }
 }
 
-export function list<V>(of: Field<V>): Field<readonly V[], "list"> {
+export function list<V, I = V>(of: Field<V, string, I>): Field<readonly V[], "list", readonly I[]> {
   return { kind: "list", of }
 }
 
 /** Several values kept together, such as one line of an invoice. */
-export function group<const F extends Fields>(fields: F): Field<Values<F>, "group"> {
+export function group<const F extends Fields>(fields: F): Field<Values<F>, "group", ClientInput<F>> {
   return { kind: "group", fields }
 }
 
-export function optional<V, M extends string>(field: Field<V, M>): Field<V, M | "optional"> {
-  return { ...remarked<V, M | "optional">(field), optional: true }
+/** An empty value is null. Only a named field can also be omitted. */
+export function optional<V, M extends string, I = V>(
+  field: Field<V, M, I>,
+): Field<V | null, M | "optional", I | null> {
+  return { ...remarked(field), optional: true }
 }
 
 /** No two things can share this value. The second one is refused as Taken. */
-export function unique<V, M extends string>(field: Field<V, M>): Field<V, M | "unique"> {
-  return { ...remarked<V, M | "unique">(field), unique: true }
+export function unique<V, M extends string, I = V>(field: Field<V, M, I>): Field<V, M | "unique", I> {
+  return { ...remarked(field), unique: true }
 }
 
 /** Safe to put in telemetry. Every other field stays out of it. */
-export function logged<V, M extends string>(field: Field<V, M>): Field<V, M> {
+export function logged<V, M extends string, I = V>(field: Field<V, M, I>): Field<V, M, I> {
   return { ...field, logged: true }
 }
 
 /** Say what a field means. Agents, the command line and the plan all show this. */
-export function described<V, M extends string>(field: Field<V, M>, note: string): Field<V, M> {
+export function described<V, M extends string, I = V>(field: Field<V, M, I>, note: string): Field<V, M, I> {
   return { ...field, note }
 }
 
-function remarked<V, M extends string>({ "~": _, ...field }: Field<V>): Field<V, M> {
+function remarked({ "~": _, ...field }: Field) {
   return field
 }
 
@@ -190,22 +193,28 @@ export function needs(field: Field): string {
   }
 }
 
-/** The same fields as JSON Schema, for agents and other languages. */
-export function schema(fields: Fields): Record<string, unknown> {
+type Direction = "input" | "output"
+
+/** Optional fields can be omitted on input. On output they are always present, possibly null. */
+export function schema(fields: Fields, direction: Direction = "input") {
   return {
     type: "object",
-    properties: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, fieldSchema(field)])),
-    required: Object.keys(fields).filter((name) => !fields[name]?.optional),
+    properties: Object.fromEntries(
+      Object.entries(fields).map(([name, field]) => [name, fieldSchema(field, direction)]),
+    ),
+    required: Object.keys(fields).filter((name) => direction === "output" || !fields[name]?.optional),
     additionalProperties: false,
   }
 }
 
-function fieldSchema(field: Field): Record<string, unknown> {
+function fieldSchema(field: Field, direction: Direction): Record<string, unknown> {
   const about = field.note ?? (["id", "person", "time"].includes(field.kind) ? needs(field) : undefined)
-  return { ...kindSchema(field), ...(about && { description: about }) }
+  const kind = kindSchema(field, direction)
+  const value = field.optional ? { anyOf: [kind, { type: "null" }] } : kind
+  return { ...value, ...(about && { description: about }) }
 }
 
-function kindSchema(field: Field): Record<string, unknown> {
+function kindSchema(field: Field, direction: Direction): Record<string, unknown> {
   switch (field.kind) {
     case "text":
     case "person":
@@ -220,9 +229,9 @@ function kindSchema(field: Field): Record<string, unknown> {
     case "choice":
       return { type: "string", enum: field.choices }
     case "list":
-      return { type: "array", items: field.of ? fieldSchema(field.of) : {} }
+      return { type: "array", items: field.of ? fieldSchema(field.of, direction) : {} }
     case "group":
-      return schema(field.fields ?? {})
+      return schema(field.fields ?? {}, direction)
   }
 }
 

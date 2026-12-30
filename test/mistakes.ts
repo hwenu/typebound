@@ -1,7 +1,9 @@
 // Every mistake below must fail to compile. test/mistakes.mjs checks that each one does,
 // on its own line, and that nothing else in this file fails.
-import { app, create, error, event, id, integer, machine, match, on, onEach, operation, optional, outside, person, read, record, role, start, system, text, thing, time, unique, type Asking, type Work } from "typebound"
+import { app, create, error, event, group, id, integer, list, machine, match, on, onEach, operation, optional, outside, person, read, record, role, start, system, text, thing, time, unique, type Asking, type Work } from "typebound"
+import { connect } from "typebound/client"
 import { memory } from "typebound/memory"
+import { billing } from "./support/billing.ts"
 import { factory } from "./fixtures/factory/factory.ts"
 import { manager, reviewer, worker } from "./fixtures/factory/roles.ts"
 import { WroteIt } from "./fixtures/factory/run/errors.ts"
@@ -104,7 +106,41 @@ bo.run.begin("r1", { sandbox: "x" })
 // mistake: asking for something that isn't in the plan
 bo.run.deploy("r1")
 
+const { invoice } = connect<typeof billing>({ url: "http://billing.invalid" })
+const shown = await invoice.show("i1")
+// mistake: null in place of the required list
+invoice.draft({ notes: null })
+// mistake: leaving out the required list
+invoice.draft({})
+// mistake: a number where only text or null is allowed
+invoice.draft({ notes: [1] })
+// mistake: an empty item must be null
+invoice.draft({ notes: [undefined] })
+// mistake: a null in a list of required tags
+invoice.draft({ notes: [], lines: [{ tags: [null], notes: [] }] })
+// mistake: reading an empty note as text
+if (shown.ok) shown.notes.map(note => note.toUpperCase())
+// mistake: changing the returned list
+if (shown.ok) shown.notes.push("last")
+// mistake: reading an empty line as a group
+if (shown.ok) shown.lines?.map(line => line.tags)
+// mistake: promising only strings when a note may be empty
+list<string>(optional(text))
+const Order = record("order", { notes: list<string>(text), lines: list(group({ tags: list(text) })) })
+// mistake: an event carrying stored lines without their notes field
+on(event("Ordered", Order, ["notes", "lines"]), billing.things.invoice.draft)
+
 // These are right, and must compile.
+invoice.draft({ notes: ["first", null] })
+invoice.draft({ notes: [], lines: null })
+invoice.draft({ notes: [], lines: [null, { tags: ["new"], notes: [null] }] })
+if (shown.ok) {
+  const notes: readonly (string | null)[] = shown.notes
+  notes.map(note => note?.toUpperCase())
+  for (const line of shown.lines ?? []) {
+    if (line && line.notes !== null) line.notes.map(note => note?.toUpperCase())
+  }
+}
 match(approved, { ok: (run) => run.state, ...always, WroteIt: ({ worker }) => worker })
 match(opened, { ok: (run) => run.id, ...always, BadInput: () => 0, BudgetSpent: ({ budget, spent }) => budget - spent })
 const Person = record("member", { email: unique(text), joined: time, by: person, nick: optional(text) })
