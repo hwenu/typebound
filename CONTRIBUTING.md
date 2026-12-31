@@ -1,6 +1,6 @@
 # Working on Typebound
 
-Use Bun 1.5.0 and Node 22.18 or later. Start with `bun install --frozen-lockfile` and `bun run test`. Run `bun run example` to follow [one edit](examples/factory/README.md) from proposal to review.
+Use Bun 1.5.0 and Node 22.18 or later. Start with `bun install --frozen-lockfile` and `bun run test`. Run `bun run example` to watch [a software factory](examples/factory/README.md) take one change from a plan to `main`.
 
 ## Where changes belong
 
@@ -25,4 +25,4 @@ Use Bun 1.5.0 and Node 22.18 or later. Start with `bun install --frozen-lockfile
 - `bun run test:cloudflare` installs the package in a clean project and runs [the same checks](test/proof/suite.ts) in a Durable Object, on the runtime Cloudflare uses.
 - `bun run test:convex` installs the package with Convex and runs [the proof](test/proof) on a local backend. Run `node test/convex.mjs --types-only` after building to check the consumer without downloading a backend.
 
-The [workflow example](examples/workflow/app.ts) exercises deadlines, external work, multi-record transactions and plan drift. The tests consume that same plan. Run [AG Chat](examples/factory) to try a real edit.
+The [workflow example](examples/workflow/app.ts) exercises deadlines, external work, multi-record transactions and plan drift. The tests consume that same plan. The [software factory](examples/factory/README.md) is a whole app: a manager agent that creates other agents, on SQLite and Pi Durable.

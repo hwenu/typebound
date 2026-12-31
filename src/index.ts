@@ -33,7 +33,7 @@ export { start } from "#modules/run/service.js"
 export type { Live } from "#modules/run/service.js"
 export { match } from "#modules/run/answers.js"
 export { noAnswer, refused, worked } from "#modules/run/work.js"
-export type { Ending, Work } from "#modules/run/work.js"
+export type { Ending, Work, WorkFor } from "#modules/run/work.js"
 export type { Client } from "#modules/run/client.js"
 export type { Actor } from "#modules/language/role.js"
 
