@@ -688,7 +688,8 @@ Deadlines and outside calls are saved with the change that caused them, so a cra
 - [The language](docs/language.md): every word you can use in a plan
 - [How it works](docs/how-it-works.md): what happens between asking and the answer
 - [Running it for real](docs/running.md): databases, sign-in, agents, telemetry
-- [The full factory](examples/workflow) and [its approved plan](examples/workflow/PLAN.md)
+- [A software factory](examples/factory/README.md): a manager agent that runs a board and creates other agents
+- [The full workflow](examples/workflow) and [its approved plan](examples/workflow/PLAN.md)
 
 The [releases from 0.1.0 to 0.3.0](https://github.com/hwenu/typebound/releases) that were shared before this was on npm are an earlier library with the same name. Nothing written for them works with this one.
 

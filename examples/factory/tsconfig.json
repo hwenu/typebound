@@ -1,6 +1,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "skipLibCheck": true },
-  "include": ["src", "packages"],
-  "exclude": [".state"]
+  "include": ["src"],
+  "exclude": [".state", "demo"]
 }

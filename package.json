@@ -86,7 +86,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.json",
     "prepack": "bun run build",
     "check": "oxfmt --check . && bun run lint && tsc -p examples && tsc -p examples/factory && node test/mistakes.mjs",
-    "test": "bun run build && bun run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts src/modules/*/*.test.ts examples/factory/src/modules/*/*.test.ts && node examples/edit-review/main.ts && node test/package/package.mjs",
+    "test": "bun run build && bun run check && node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts src/modules/*/*.test.ts examples/factory/src/*.test.ts && node examples/edit-review/main.ts && node test/package/package.mjs",
     "test:cloudflare": "bun run build && node test/cloudflare.mjs",
     "test:convex": "bun run build && node test/convex.mjs",
     "example": "bun run build && node examples/factory/src/main.ts",
