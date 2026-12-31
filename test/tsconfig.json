@@ -1,6 +1,8 @@
 {
-  "extends": "../tsconfig.json",
-  "compilerOptions": { "rootDir": "..", "types": ["node"], "noEmit": true },
-  "exclude": ["./proof"],
-  "include": ["./**/*.ts"]
+  "extends": "../examples/tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": false
+  },
+  "include": [".", "../src/modules/**/*.test.ts"],
+  "exclude": ["proof", "package", "cloudflare", "copy-*"]
 }

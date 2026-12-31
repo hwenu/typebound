@@ -1,0 +1,5 @@
+{
+  "printWidth": 115,
+  "semi": false,
+  "ignorePatterns": ["dist/**", "**/*.md", "test/mistakes.ts"]
+}

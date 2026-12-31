@@ -1,0 +1,14 @@
+{
+  "name": "ag-chat",
+  "private": true,
+  "type": "module",
+  "durable": "./tools.ts",
+  "pi": {
+    "prompts": [
+      "./prompts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  }
+}

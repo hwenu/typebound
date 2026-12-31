@@ -1,54 +1,50 @@
-export { fields, TypeboundError, type Schema, type ShapeDescription } from "./schema.js"
-export { event, job, permission, save } from "./effects.js"
-import { actions } from "./action.js"
-import { views } from "./view.js"
-import { writes } from "./effects.js"
-import { guards, reactions } from "./rules.js"
-import { assembler } from "./compose.js"
+// The language: what you write in a plan.
+export { app, on, onEach } from "#modules/language/service.js"
+export { thing } from "#modules/language/thing.js"
+export { record } from "#modules/language/service.js"
+export { machine } from "#modules/language/machine.js"
+export { create, fixed, operation } from "#modules/language/operation.js"
+export { read } from "#modules/language/read.js"
+export { error } from "#modules/language/error.js"
+export { event } from "#modules/language/event.js"
+export { role, system } from "#modules/language/role.js"
+export { outside } from "#modules/language/outside.js"
+export {
+  boolean,
+  choice,
+  described,
+  group,
+  id,
+  integer,
+  list,
+  logged,
+  number,
+  optional,
+  person,
+  text,
+  time,
+  unique,
+} from "#modules/language/fields.js"
+export { days, hours, minutes, seconds } from "#modules/language/time.js"
+export type { Asking, AskingNew } from "#modules/language/types.js"
 
-type Library<R, W extends R> = {
-  action: ReturnType<typeof actions<R, W>>
-  view: ReturnType<typeof views<R, W>>
-  write: ReturnType<typeof writes<W>>
-  guard: ReturnType<typeof guards<R>>
-  when: ReturnType<typeof reactions<W>>
-  compose: ReturnType<typeof assembler<R, W>>
-}
+// Running it: join a plan to a database and the code it still needs.
+export { start } from "#modules/run/service.js"
+export type { Live } from "#modules/run/service.js"
+export { match } from "#modules/run/answers.js"
+export { noAnswer, refused, worked } from "#modules/run/work.js"
+export type { Ending, Work } from "#modules/run/work.js"
+export type { Client } from "#modules/run/client.js"
+export type { Actor } from "#modules/language/role.js"
 
-export function typebound<R, W extends R = R>(): Library<R, W> {
-  return {
-    action: actions<R, W>(),
-    view: views<R, W>(),
-    write: writes<W>(),
-    guard: guards<R>(),
-    when: reactions<W>(),
-    compose: assembler<R, W>(),
-  }
-}
-export type { Ports, Actor, Answer, Entry } from "./host.js"
-export type { Reasons } from "./compose.js"
-export { machine } from "./machine.js"
-
-// TypeScript names these when another library exports an inferred operation or host.
-// These exports add no runtime imports.
-export type { Action } from "./action.js"
-export type { View, Listing } from "./view.js"
-export type { Data } from "./schema.js"
-export type { Public } from "./compose.js"
-export type { Call, Header, Operation, Probe } from "./host.js"
-export type { Awaitable, Key, Effect, Event, Message, Write } from "./effects.js"
-export type { Guard, Reaction } from "./rules.js"
-export type { Manifest, Description } from "./manifest.js"
-export type { Attempt } from "./attempt.js"
-export type { Runtime } from "./runtime.js"
-
-export type {
-  Observation,
-  Observer,
-  Diagnostics,
-  Stage,
-  StepCounts,
-  Link as JobLink,
-  Failure as DiagnosticFailure,
-} from "./observation.js"
-export { observerStats } from "./observe.js"
+// Names TypeScript needs when it writes .d.ts files for a plan. You won't write these yourself.
+export type { App, Link } from "#modules/language/service.js"
+export type { ErrorMaker, ErrorOf, Refusal } from "#modules/language/error.js"
+export type { EventOf } from "#modules/language/event.js"
+export type { Field } from "#modules/language/fields.js"
+export type { Fixed, Operation } from "#modules/language/operation.js"
+export type { Outside } from "#modules/language/outside.js"
+export type { Read } from "#modules/language/read.js"
+export type { RecordOf } from "#modules/language/types.js"
+export type { Role, RoleMaker } from "#modules/language/role.js"
+export type { Thing } from "#modules/language/thing.js"

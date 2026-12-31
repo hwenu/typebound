@@ -1,0 +1,63 @@
+{
+  "plugins": ["typescript"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "never"
+      }
+    ],
+    "typebound/no-bare-error": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "varsIgnorePattern": "^_",
+        "argsIgnorePattern": "^_"
+      }
+    ],
+    "typebound/use-result": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["#modules/*/internal/**", "../*/internal/**", "../../*/**"],
+            "message": "Use the owning module interface."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/modules/convex/internal/store.ts", "src/modules/convex/tables.ts"],
+      "rules": {
+        "typescript/no-explicit-any": "off"
+      }
+    },
+    {
+      "files": ["src/modules/result/service.ts"],
+      "rules": {
+        "typebound/use-result": "off"
+      }
+    },
+    {
+      "files": ["src/modules/*/types.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["**/internal/**", "./internal/**"]
+          }
+        ]
+      }
+    }
+  ],
+  "jsPlugins": ["./tools/lint/plugin.mjs"],
+  "ignorePatterns": ["**/*.test.ts"]
+}

@@ -2,4 +2,5 @@ node_modules/
 dist/
 *.tgz
 *.log
-test/tutorial/
+test/copy-*/
+/examples/factory/.state/
