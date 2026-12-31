@@ -1,6 +1,6 @@
 {
   "name": "typebound",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Write down what your app does: its states, operations, errors and events. Get an SDK, an API, a command line, agent tools, tests and telemetry from it.",
   "keywords": [
     "agents",
