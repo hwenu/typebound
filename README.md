@@ -298,12 +298,14 @@ too much:  {
 submit:    {
   ok: true,
   id: '…',
-  state: 'checking'
+  state: 'checking',
+  repeat: false
 }
 approve:   {
   ok: true,
   id: '…',
-  state: 'approved'
+  state: 'approved',
+  repeat: false
 }
 the task:  {
   ok: true,
@@ -447,7 +449,8 @@ $ node cli.ts task plan --title "Add search" --budget 500
 {
   "ok": true,
   "id": "…",
-  "state": "open"
+  "state": "open",
+  "repeat": false
 }
 ```
 
@@ -666,6 +669,7 @@ These are some of the mistakes that don't compile. The test suite makes [each of
 |---|---|
 | Tests, or trying things out | `memory()` from `typebound/memory` |
 | One server and a file | `sqlite(app, path)` from `typebound/sqlite` |
+| In the browser | `indexeddb(app, name)` from `typebound/indexeddb` |
 | Cloudflare | `durable(app, ctx.storage, …)` from `typebound/cloudflare`, in a Durable Object |
 | Convex | `tables(app)` and `serve(app, …)` from `typebound/convex` |
 | Another database | Four functions and a transaction |

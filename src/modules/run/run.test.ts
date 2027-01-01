@@ -8,7 +8,7 @@ test("a run goes from opened to approved, and closes its task in the same save",
   const w = world()
   const { task, run } = await busy(w)
   good(await w.pi.run.submit(run, { files: ["search.ts"] }))
-  assert.deepEqual(good(await w.bo.run.approve(run)), { ok: true, id: run, state: "approved" })
+  assert.deepEqual(good(await w.bo.run.approve(run)), { ok: true, id: run, state: "approved", repeat: false })
   assert.equal(good(await w.ada.task.show(task)).state, "done")
   const history = await w.live.history({ thing: "run", id: run })
   assert.deepEqual(
@@ -111,13 +111,13 @@ test("the same request twice happens once and gets the first answer", async () =
   const { run } = await busy(w)
   const first = await w.pi.run.submit(run, { files: ["a"] }, { request: "r1" })
   good(await w.bo.run.reject(run))
-  assert.deepEqual(await w.pi.run.submit(run, { files: ["a"] }, { request: "r1" }), first)
+  assert.deepEqual(await w.pi.run.submit(run, { files: ["a"] }, { request: "r1" }), { ...first, repeat: true })
   assert.equal(good(await w.pi.run.mine()).found[0]?.state, "working")
   assert.deepEqual(refusal(await w.pi.run.submit(run, { files: ["b"] }, { request: "r1" })), {
     tag: "RequestReused",
   })
   const both = await Promise.all([1, 2].map(() => w.pi.run.submit(run, { files: ["c"] }, { request: "r2" })))
-  assert.deepEqual(both[0], both[1])
+  assert.deepEqual(both.map((answer) => (answer.ok ? answer.repeat : null)).sort(), [false, true])
   assert.equal(
     (await w.live.history({ thing: "run", id: run })).filter((one) => one.operation === "run.submit").length,
     2,

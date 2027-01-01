@@ -258,7 +258,7 @@ test("an agent gets only its own tools, through a real MCP client", async () => 
   const said = await worker.callTool({ name: "run_submit", arguments: { id: run, files: [] } })
   assert.deepEqual([said.isError, said.structuredContent], [true, { tag: "NoFiles" }])
   const done = await worker.callTool({ name: "run_submit", arguments: { id: run, files: ["a.ts"] } })
-  assert.deepEqual([done.isError, done.structuredContent], [false, { id: run, state: "checking" }])
+  assert.deepEqual([done.isError, done.structuredContent], [false, { id: run, state: "checking", repeat: false }])
   assert.deepEqual(
     (await (await agent("bo")).listTools()).tools.map(({ name }) => name),
     ["run_approve", "run_reject", "run_queue"],

@@ -53,7 +53,7 @@ function operationCases({ steps, timeouts }: Layout): Case[] {
       { name: `${name} refuses somebody who isn't allowed`, seen: mine("NotAllowed") },
       {
         name: `${name} happens once when the same request is sent twice`,
-        seen: mine("done", (event) => event.repeat),
+        seen: mine(operation.replay === "refuse" ? "RequestRepeated" : "done", (event) => event.repeat),
       },
     ]
     if (!operation.creates) cases.push({ name: `${name} refuses in the wrong state`, seen: mine("WrongState") })

@@ -77,8 +77,8 @@ const stores = { memory: () => memory(), sqlite: () => sqlite(club, ":memory:") 
 for (const [name, open] of Object.entries(stores)) {
   test(`${name} gives back exactly what was saved, of every kind`, async () => {
     const me = start(club, { store: open() }).as({ id: "me", roles: ["anyone"] })
-    const { ok, id, state, ...kept } = good(await me.member.join(sam))
-    assert.deepEqual([ok, state, kept], [true, "in", sam])
+    const { ok, id, state, repeat, ...kept } = good(await me.member.join(sam))
+    assert.deepEqual([ok, state, repeat, kept], [true, "in", false, sam])
     assert.ok(id)
   })
 

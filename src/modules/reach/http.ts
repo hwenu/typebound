@@ -23,6 +23,7 @@ const statuses: { readonly [tag: string]: number } = {
   NotFound: 404,
   WrongState: 409,
   RequestReused: 409,
+  RequestRepeated: 409,
   Taken: 409,
   Broken: 500,
 }
@@ -58,7 +59,12 @@ export function http(
 }
 
 function answerWith(answer: Answer): Response {
-  return Response.json(answer, { status: answer.ok ? 200 : (statuses[answer.error.tag] ?? 422) })
+  const replayed =
+    (answer.ok && answer["repeat"] === true) || (!answer.ok && answer.error.tag === "RequestRepeated")
+  return Response.json(answer, {
+    status: answer.ok ? 200 : (statuses[answer.error.tag] ?? 422),
+    ...(replayed && { headers: { "idempotency-replayed": "true" } }),
+  })
 }
 
 function badRequest(field: string, needs: string, status = 400): Response {
@@ -81,7 +87,7 @@ export function openapi(app: App): Record<string, unknown> {
       post: {
         ...described(name, operation.does),
         ...sends(!operation.creates, operation.input),
-        responses: responses(thingSchema(shown), refusals(step)),
+        responses: responses({ ...thingSchema(shown), repeat: { type: "boolean" } }, refusals(step)),
       },
     }
   }

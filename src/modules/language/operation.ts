@@ -13,6 +13,9 @@ export function fixed<const V>(value: V): Fixed<V> {
   return { fixed: value }
 }
 
+/** What happens when the same request is sent again after it succeeded. */
+export type Replay = "answer" | "refuse"
+
 type FromInput<F, K, I> = K extends keyof I ? (ValueOf<I[K]> extends ValueOf<F> ? "input" : never) : never
 type From<F, K, I> =
   | "work"
@@ -33,11 +36,13 @@ export type Terms = {
   event: string
   role: string
   creates: boolean
+  replay: Replay
 }
 export type Operation<T extends Terms = Terms> = {
   readonly type: "operation"
   readonly record: T["record"]
   readonly creates: T["creates"]
+  readonly replay: T["replay"]
   readonly does: string
   readonly who: readonly Role[]
   readonly input: T["input"]
@@ -61,6 +66,7 @@ type Parts<
   X extends readonly Refusal[],
   S extends string,
   E extends string,
+  RP extends Replay = "answer",
 > = {
   /** One sentence. Agents, the command line and the plan all show it. */
   readonly does: string
@@ -69,6 +75,8 @@ type Parts<
   readonly refuse?: X
   /** The fields a caller gets back, beside the id and the state. */
   readonly shows?: readonly S[]
+  /** Send the same request again: return the first answer, or refuse with RequestRepeated. */
+  readonly replay?: RP
   readonly emits: EventOf<E, R>
 }
 
@@ -82,9 +90,10 @@ export function operation<
   const X extends readonly Refusal<Asking<RecordOf<N, F>, InputOf<I>>>[] = [],
   const S extends Sets<F, I> = {},
   const P extends keyof F & string = never,
+  const RP extends Replay = "answer",
 >(
   record: RecordOf<N, F>,
-  parts: Parts<RecordOf<N, F>, Who, I, X, P, E> & { readonly sets?: S },
+  parts: Parts<RecordOf<N, F>, Who, I, X, P, E, RP> & { readonly sets?: S },
 ): Operation<{
   record: RecordOf<N, F>
   input: NoInfer<I>
@@ -95,6 +104,7 @@ export function operation<
   event: E
   role: RoleName<Who>
   creates: false
+  replay: RP
 }>
 export function operation(record: RecordOf, parts: Loose): Operation {
   return build(record, parts, false)
@@ -112,9 +122,10 @@ export function create<
   const X extends readonly Refusal<AskingNew<InputOf<I>>>[] = [],
   const S extends Sets<F, I> = {},
   const P extends keyof F & string = never,
+  const RP extends Replay = "answer",
 >(
   record: RecordOf<N, F>,
-  parts: Parts<RecordOf<N, F>, Who, I, X, P, E> & { readonly sets: S & Missing<F, S> },
+  parts: Parts<RecordOf<N, F>, Who, I, X, P, E, RP> & { readonly sets: S & Missing<F, S> },
 ): Operation<{
   record: RecordOf<N, F>
   input: NoInfer<I>
@@ -125,18 +136,19 @@ export function create<
   event: E
   role: RoleName<Who>
   creates: true
+  replay: RP
 }>
 export function create(record: RecordOf, parts: Loose): Operation {
   return build(record, parts, true)
 }
 
-type Loose = Parts<RecordOf, Many<Role>, Fields, readonly Refusal[], string, string> & {
+type Loose = Parts<RecordOf, Many<Role>, Fields, readonly Refusal[], string, string, Replay> & {
   readonly sets?: { readonly [field: string]: Source }
 }
 
 function build(record: RecordOf, parts: Loose, creates: boolean): Operation {
-  const { does, who, input = {}, refuse = [], sets = {}, shows = [], emits } = parts
-  return { type: "operation", record, creates, does, who: many(who), input, refuse, sets, shows, emits }
+  const { does, who, input = {}, refuse = [], sets = {}, shows = [], replay = "answer", emits } = parts
+  return { type: "operation", record, creates, replay, does, who: many(who), input, refuse, sets, shows, emits }
 }
 
 export function many<T extends object>(given: Many<T>): readonly T[] {

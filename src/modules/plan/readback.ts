@@ -113,6 +113,9 @@ function stepWords(step: Step): string {
         )}.`
       : "",
     setWords(operation.sets),
+    operation.replay === "refuse"
+      ? "Sending the same request again says **RequestRepeated** instead of returning the first answer."
+      : "",
     `Then **${operation.emits.tag}**${then.length ? `, which sets off ${listed(then.map((next) => next.step.name))}` : ""}.`,
   )
 }

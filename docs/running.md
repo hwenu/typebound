@@ -61,10 +61,13 @@ Every operation is a `POST` to `/run/approve`, with a body of `{ id, input, coul
 |---|---|
 | `memory()` | Tests, trying things out |
 | `sqlite(app, path)` | One server. It's built into Node, so there's nothing to install |
+| `indexeddb(app, name)` | In the browser. One strict write commit per transaction, serialized across tabs with Web Locks when available |
 | Convex | See [below](#convex) |
 | Cloudflare | One Durable Object, or one for each board, team or customer. See [below](#cloudflare) |
 
 SQLite gets a real table for each thing, with a column for each field, so you can open the file and look. Several processes can share one file.
+
+`indexeddb(app, name)` keeps one object store per thing plus history and background work in the browser's IndexedDB. It runs your work against a snapshot, then flushes every write in one `readwrite` transaction with `{ durability: "strict" }`, avoiding IndexedDB auto-commit across async steps. When `navigator.locks` is available, concurrent tabs share an exclusive lock so two tabs cannot both win the same `replay: "refuse"` claim. Pass `{ idb, durability }` to supply a custom `IDBFactory` or override durability.
 
 To use another database, write a `Store`: a `transaction` that gives your code `get`, `find`, `put` and `remove`. [`memory.ts`](../src/modules/stores/memory.ts) is the shortest example. The transaction has to be *serializable*: two at the same time must behave as if one came after the other. If your database doesn't promise that, two people could both spend the last of a budget.
 

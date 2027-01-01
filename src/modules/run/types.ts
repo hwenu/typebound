@@ -22,6 +22,8 @@ export type WrongState = {
 export type BadInput = { readonly tag: "BadInput"; readonly problems: readonly Problem[]; readonly in?: string }
 /** The same request was already used for something else. */
 export type RequestReused = { readonly tag: "RequestReused"; readonly in?: string }
+/** The same request already succeeded, and this operation refuses to replay it as success. */
+export type RequestRepeated = { readonly tag: "RequestRepeated"; readonly id: string; readonly in?: string }
 export type Taken = { readonly tag: "Taken"; readonly field: string; readonly in?: string }
 /** A bug. Nothing was saved. The trace finds it in your telemetry. */
 export type Broken = { readonly tag: "Broken"; readonly trace: string; readonly in?: string }

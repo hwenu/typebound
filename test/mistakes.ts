@@ -147,4 +147,9 @@ const Person = record("member", { email: unique(text), joined: time, by: person,
 const Joined = event("Joined", Person)
 export const join = create(Person, { does: "x", who: role("anyone"), input: { email: text }, sets: { email: "input", joined: "now", by: "actor" }, emits: Joined })
 export const kick = operation(Person, { does: "x", who: [manager, system], refuse: [error("Boss").when(({ member }: Asking<typeof Person>) => member.nick === "boss" && {})], emits: Joined })
-export const used = [extra, state, waits, blind, invented, worker, Task]
+const claimOnce = operation(Person, { does: "x", who: manager, replay: "refuse", emits: Joined })
+const claimed = await start(app({ name: "once", things: { member: thing(Person, { states: machine({ new: { join: "in" }, in: { claimOnce: "done" }, done: {} }), operations: { join, claimOnce } }) } }), { store: db }).as({ id: "ada", roles: ["manager"] }).member.claimOnce("m1")
+// mistake: forgetting RequestRepeated on a replay:"refuse" operation
+match(claimed, { ok: ({ repeat }) => repeat, ...always })
+const onceRepeat: boolean | number = match(claimed, { ok: ({ repeat }) => repeat, RequestRepeated: ({ id }) => id === "", ...always })
+export const used = [extra, state, waits, blind, invented, worker, Task, onceRepeat]

@@ -65,7 +65,7 @@ export async function exercise({ url, fetch, sleep }: Outside): Promise<string[]
   check(
     "the same request twice gets the first answer",
     await as("pi").run.submit(run, { files: ["a"] }, { request: "one" }),
-    first,
+    { ...first, repeat: true },
   )
   check("asking whether it could work changes nothing", (await bo.could.run.approve(run)).ok, true)
   check(

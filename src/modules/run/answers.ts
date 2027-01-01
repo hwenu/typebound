@@ -7,6 +7,7 @@ const groups: { readonly [tag: string]: Group } = {
   Taken: "now",
   BadInput: "input",
   RequestReused: "input",
+  RequestRepeated: "now",
   NoAnswer: "outside",
   Broken: "bug",
 }

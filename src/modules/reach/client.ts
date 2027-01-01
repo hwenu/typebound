@@ -95,7 +95,11 @@ function isClientAnswer(answer: Answer, { id = null, request = null }: Sent): bo
   // Only operations take a request id in the typed SDK. Without either id, the call could
   // be a computed read that gives back no fields.
   if (!answer.ok || (id === null && request === null)) return true
-  return typeof answer.id === "string" && typeof answer.state === "string"
+  return (
+    typeof answer.id === "string" &&
+    typeof answer.state === "string" &&
+    (request === null || typeof answer.repeat === "boolean")
+  )
 }
 
 /**

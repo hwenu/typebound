@@ -1,6 +1,6 @@
 {
   "name": "typebound",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Write down what your app does: its states, operations, errors and events. Get an SDK, an API, a command line, agent tools, tests and telemetry from it.",
   "keywords": [
     "agents",
@@ -44,6 +44,10 @@
     "./sqlite": {
       "types": "./dist/modules/stores/sqlite.d.ts",
       "import": "./dist/modules/stores/sqlite.js"
+    },
+    "./indexeddb": {
+      "types": "./dist/modules/stores/indexeddb.d.ts",
+      "import": "./dist/modules/stores/indexeddb.js"
     },
     "./http": {
       "types": "./dist/modules/reach/http.d.ts",

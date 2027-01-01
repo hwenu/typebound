@@ -91,7 +91,7 @@ async function operate(engine: Engine, step: Step, asked: Ask, trail: Trail, spa
     if (!could) await trail.time("save", "client", span, changes.save, () => "done")
     const { row, from, to, then } = done
     return {
-      value: { ok: true, ...visible(operation.record, row, [...operation.shows]) },
+      value: { ok: true, ...visible(operation.record, row, [...operation.shows]), repeat: false },
       result: {
         outcome: "done",
         id: row.id,
@@ -105,7 +105,7 @@ async function operate(engine: Engine, step: Step, asked: Ask, trail: Trail, spa
   })
 }
 
-/** The same person sending the same request again gets the answer to the first one. */
+/** The same person sending the same request again gets the answer to the first one, or RequestRepeated. */
 async function again(changes: Draft, step: Step, earlier: Row, request: Request, actor: Actor): Promise<Ended> {
   if (earlier["terms"] !== request.terms) return failed({ tag: "RequestReused" })
   const { operation, thing } = step
@@ -119,14 +119,16 @@ async function again(changes: Draft, step: Step, earlier: Row, request: Request,
     const then = await fieldsAt(changes, earlier, Number(earlier["version"]) - 1, named)
     if (!isTheirs(operation.who, actor, false, { ...then, id })) return failed(missing, { because: "not theirs" })
   }
+  const [from, to] = [String(earlier["from"]), String(earlier["to"])]
+  if (operation.replay === "refuse") return failed({ tag: "RequestRepeated", id }, { id, from, to, repeat: true })
   const fields =
     now && now["version"] === earlier["version"]
       ? now
       : await fieldsAt(changes, earlier, Number(earlier["version"]), operation.shows)
   const row = { ...fields, id, state: earlier["to"] }
   return {
-    value: { ok: true, ...visible(operation.record, row, [...operation.shows]) },
-    result: { outcome: "done", id, from: String(earlier["from"]), to: String(earlier["to"]), repeat: true },
+    value: { ok: true, ...visible(operation.record, row, [...operation.shows]), repeat: true },
+    result: { outcome: "done", id, from, to, repeat: true },
   }
 }
 

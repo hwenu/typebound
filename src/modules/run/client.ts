@@ -11,6 +11,7 @@ import type {
   Declared,
   NotAllowed,
   NotFound,
+  RequestRepeated,
   RequestReused,
   Tagged,
   Taken,
@@ -56,6 +57,7 @@ type OperationErrors<Op, W> =
   | OwnErrors<SetOff<Op, W>>
   | NotAllowed
   | RequestReused
+  | (TermsOf<Op>["replay"] extends "refuse" ? RequestRepeated : never)
   | Broken
   | MayBeBad<TermsOf<Op>["input"]>
 
@@ -64,7 +66,7 @@ type OperationCall<Op, W, Extra extends Tagged> =
   TermsOf<Op> extends { record: infer R; input: infer I extends Fields; shows: infer P extends string }
     ? (
         ...given: Op extends { readonly creates: true } ? Takes<I, Options> : [id: string, ...Takes<I, Options>]
-      ) => Promise<Answer<Shown<R, P>, OperationErrors<Op, W> | Extra>>
+      ) => Promise<Answer<Shown<R, P> & { readonly repeat: boolean }, OperationErrors<Op, W> | Extra>>
     : never
 
 type ReadCall<O, Extra extends Tagged> =
